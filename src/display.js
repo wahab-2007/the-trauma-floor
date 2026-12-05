@@ -33,8 +33,8 @@ function wrap(context, text, maxWidth) {
 }
 
 export function createDisplay(scene) {
-  const width = 2048;
-  const height = 552;
+  const width = 1536;
+  const height = 414;
   const { context, texture } = surface(width, height);
   const mount = new THREE.Group();
   mount.position.set(0, 3.27, -9);
@@ -76,22 +76,22 @@ export function createDisplay(scene) {
 
       const notes = [question.instruction, question.prompt].filter(Boolean);
       notes.forEach((line, index) => {
-        context.font = `46px ${mono}`;
+        context.font = `36px ${mono}`;
         context.fillStyle = '#e8dbcb';
-        context.fillText(line, width / 2, 83 + 60 * index, width - 138);
+        context.fillText(line, width / 2, 63 + 43 * index, width - 138);
       });
 
-      let fontSize = 144;
+      let fontSize = 112;
       let lines;
       const maxWidth = width - 145;
-      const top = notes.length ? 100 + 65 * notes.length : 25;
+      const top = notes.length ? 75 + 49 * notes.length : 18;
       const room = height - top - 22;
       do {
         context.font = `500 ${fontSize}px ${math}`;
         lines = wrap(context, question.expression, maxWidth);
         if (lines.length * fontSize * 1.18 <= room) break;
         fontSize -= 6;
-      } while (fontSize >= 60);
+      } while (fontSize >= 44);
       const leading = fontSize * 1.18;
       context.font = `500 ${fontSize}px ${math}`;
       context.fillStyle = ink;

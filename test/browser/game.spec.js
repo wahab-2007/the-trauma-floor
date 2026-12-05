@@ -70,7 +70,7 @@ function answerForStarter(text) {
   return proposed ? value === Number(proposed[1]) : Boolean(value);
 }
 
-test('production game under a Pages subpath supports aiming, weapon audio, unlimited shots, pause, scoring and retry', async ({ page }) => {
+test('production game under a Pages subpath supports aiming, weapon audio, reloading, pause, scoring and retry', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('response', (response) => {
@@ -101,9 +101,12 @@ test('production game under a Pages subpath supports aiming, weapon audio, unlim
 
   await page.goto('./');
   await expect(page).toHaveTitle('The Trauma Floor');
+  await expect(page.getByRole('radio', { name: 'Medium' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Easy' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Hard' })).toBeVisible();
   if (process.env.CAPTURE_GAME) await page.screenshot({ path: '/tmp/trauma-menu.png' });
   await page.getByRole('button', { name: 'Settings' }).click();
-  await expect(page.getByText('UNLIMITED AMMO')).toBeVisible();
+  await expect(page.getByText('Full auto shakes your aim after one second.')).toBeVisible();
   await page.getByLabel('Graphics quality').selectOption('low');
   await page.getByLabel('Mute').check();
   await page.getByRole('button', { name: 'Back' }).click();
@@ -117,27 +120,38 @@ test('production game under a Pages subpath supports aiming, weapon audio, unlim
   await page.getByRole('button', { name: /^play$/i }).click();
   await playing(page);
   if (process.env.CAPTURE_GAME) await page.screenshot({ path: '/tmp/trauma-arena.png' });
-  await expect(page.locator('#hud')).not.toContainText(/ammo|round|bullet|reload/i);
+  await expect(page.locator('#weapon-status')).toBeHidden();
+  await expect(page.locator('#current-weapon')).toHaveCount(0);
+  await expect(page.locator('#score-card')).toHaveClass('sr-only');
   const question = page.locator('#current-question');
   const first = await question.textContent();
   const firstAnswer = answerForStarter(first);
   await expect.poll(() => sounds(8)).toBe(1);
   await expect.poll(() => sounds(0.72)).toBe(1);
 
-  const weapon = page.locator('#current-weapon');
-  await expect(weapon).toHaveText("Glock");
   await expect.poll(() => page.evaluate(() => window.decodedClips)).toBe(2);
   for (let i = 0; i < 10; i += 1) await click(page);
   await expect.poll(() => sounds(1.12)).toBe(10);
   expect(await page.evaluate(() => window.playedSounds.filter((sound) => sound.channels === 2 && sound.gain > 2).length)).toBe(10);
   await expect(page.locator('#current-score')).toHaveText('0');
   await expect(question).toHaveText(first);
+  expect(await page.locator('#arena').evaluate((canvas) => canvas.width * canvas.height)).toBeLessThanOrEqual(460_000);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.up({ button: 'right' });
+  await expect(page.locator('#weapon-status')).toHaveText('RELOADING');
+  await expect(page.locator('#weapon-status')).toBeHidden();
+  await page.mouse.down({ button: 'left' });
+  await page.mouse.down({ button: 'right' });
+  await page.waitForTimeout(450);
+  await page.mouse.up({ button: 'left' });
+  await page.mouse.up({ button: 'right' });
+  await expect.poll(() => sounds(1.12)).toBeGreaterThan(13);
+  await expect(page.locator('#weapon-status')).toBeHidden();
 
   await page.evaluate(() => document.exitPointerLock());
   await expect(page.getByRole('heading', { name: 'PAUSED' })).toBeVisible();
   await page.getByRole('button', { name: 'Resume' }).click();
   await playing(page);
-  await expect(weapon).toHaveText('Glock');
   const x = await aimAt(page, firstAnswer);
   await click(page);
   await expect(page.locator('#current-score')).toHaveText('1');
@@ -160,7 +174,6 @@ test('production game under a Pages subpath supports aiming, weapon audio, unlim
   await page.keyboard.press('Space');
   await playing(page);
   await expect(page.locator('#current-score')).toHaveText('0');
-  await expect(weapon).toHaveText('Glock');
 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('heading', { name: 'PAUSED' })).toBeVisible();

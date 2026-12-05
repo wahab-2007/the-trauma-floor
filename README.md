@@ -1,16 +1,18 @@
 # The Trauma Floor
 
-A first-person browser game for AF2 / COMPSCI2003 propositional logic practice. You stand on an empty road in heavy night fog. Shoot the stationary green **TRUE** or red **FALSE** target before time runs out, and stop zombies as they approach along the street. Each correct answer earns one point. An incorrect answer, a timeout, or a zombie reaching you ends the run. Stopped zombies fly straight up and burst into fireworks. Zombie stops are tracked separately from your logic score.
+A first-person browser game for AF2 / COMPSCI2003 propositional logic practice. You stand on an empty road in heavy night fog. Shoot the stationary green **TRUE** or red **FALSE** target before time runs out, and stop zombies as they approach along the street. Each correct answer earns one point. An incorrect answer, a timeout, or a zombie reaching you ends the run. Stopped zombies dissolve into dust and add two seconds to the current question. Zombie stops are tracked separately from your logic score.
 
 | Input | Action |
 | --- | --- |
 | Mouse | Aim within the forward 180° arc |
 | Left click | Shoot |
+| Right click | Reload |
+| Hold left and right | Full auto. Aim starts jerking after one second and settles after release. |
 | Enter or Space after a correct tutorial answer | Continue the lesson |
 | Esc | Pause |
 | Space or Enter at game over | Retry |
 
-The Glock is semi-automatic and has unlimited ammunition. Standard zombies and faster purple runners each take 3–7 hits, rolled when they spawn. Red zombies move at standard speed and take 12 hits. **Tutorial** has 20 guided lessons with unlimited time, explanations, and retries. Zombies appear only in timed runs. Tutorial answers do not count toward timed high scores. Use a desktop browser with WebGL 2 and a mouse. If pointer lock is denied, click **Resume** to try again.
+Choose Easy, Medium, or Hard to change the timer and zombie pressure. The Glock has a fictional 40-round magazine and unlimited reserve ammunition. Standard zombies and faster purple runners each take 3–7 hits, rolled when they spawn. Red zombies move at standard speed and take 12 hits. Crawlers move slower and take two hits. **Tutorial** has 20 guided lessons with unlimited time, explanations, and retries. Zombies appear only in timed runs. Tutorial answers do not count toward timed high scores. Use a desktop browser with WebGL 2 and a mouse. If pointer lock is denied, click **Resume** to try again.
 
 ## Develop
 

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Scene } from 'three';
-import { burstTime, launchTime } from '../../src/fireworks.js';
+import { modes } from '../../src/difficulty.js';
+import { dustTime } from '../../src/dust.js';
 import { Run } from '../../src/run.js';
 import { createZombies } from '../../src/zombies.js';
 
-test('a stopped zombie launches vertically, bursts, and disappears', () => {
+test('a stopped zombie disappears into dust that fades and is removed', () => {
   const scene = new Scene();
   const zombies = createZombies(scene, () => 0);
   assert.equal(zombies.advance(3199, 0), undefined);
@@ -21,22 +22,15 @@ test('a stopped zombie launches vertically, bursts, and disappears', () => {
   assert.equal(zombies.hit(part), 'zombie-stopped');
   assert.equal(zombies.roots.length, 0);
   assert.equal(zombies.hit(part), undefined);
-  assert.equal(zombie.parent, scene);
-  const origin = zombie.position.clone();
-  zombies.advance(6900 + launchTime / 2, 0);
-  assert.equal(zombie.position.x, origin.x);
-  assert.equal(zombie.position.z, origin.z);
-  assert.ok(zombie.position.y > origin.y);
-  const burstAt = 6900 + launchTime;
-  zombies.advance(burstAt, 0);
   assert.equal(zombie.parent, null);
-  const spark = scene.getObjectByName('Firework');
-  assert.ok(spark?.isPoints);
-  assert.equal(spark.position.x, origin.x);
-  assert.equal(spark.position.z, origin.z);
-  assert.ok(spark.position.y > zombie.position.y);
-  zombies.advance(burstAt + burstTime, 0);
-  assert.equal(spark.parent, null);
+  const cloud = scene.getObjectByName('Dust cloud');
+  assert.ok(cloud?.isPoints);
+  assert.equal(cloud.position.x, zombie.position.x);
+  assert.equal(cloud.position.z, zombie.position.z);
+  zombies.advance(6900 + dustTime / 2, 0);
+  assert.equal(cloud.material.uniforms.age.value, .5);
+  zombies.advance(6900 + dustTime, 0);
+  assert.equal(cloud.parent, null);
   assert.equal(zombies.advance(12000, 0), undefined);
   assert.equal(zombies.roots.length, 1);
   zombies.reset();
@@ -54,7 +48,7 @@ test('stopping a zombie leaves the logic question and timer in place', () => {
   assert.equal(run.question, question);
   assert.equal(run.score, 0);
   assert.equal(run.stopped, 1);
-  assert.equal(run.deadline, 15_000);
+  assert.equal(run.deadline, 17_000);
 });
 
 test('the run ends at zombie contact, and time spent paused does not move them', () => {
@@ -88,18 +82,22 @@ test('standard and purple zombies roll 3–7 hits, red takes 12, and only purple
   }
 });
 
-test('reset clears ascending zombies and active firework bursts', () => {
+test('crawlers take two hits and approach slower, and modes adjust spawn pressure', () => {
   const scene = new Scene();
   const zombies = createZombies(scene, () => 0);
-  for (const fade of [launchTime / 2, launchTime + burstTime / 2]) {
-    zombies.advance(3200, 0);
-    const [zombie] = zombies.roots;
-    const part = zombie.children[0].children[0];
-    for (let shot = 0; shot < 3; shot += 1) zombies.hit(part);
-    zombies.advance(3200 + fade, 0);
-    assert.equal(scene.children.length, 1);
-    zombies.reset();
-    assert.equal(scene.children.length, 0);
-    assert.equal(zombies.roots.length, 0);
-  }
+  zombies.advance(20_000, 0);
+  const [standard, , , crawler] = zombies.roots.map((root) => root.userData.zombie);
+  assert.equal(crawler.kind, 'crawler');
+  assert.equal(crawler.hitsLeft, 2);
+  assert.ok(crawler.arrival - crawler.started > standard.arrival - standard.started);
+  const crawlerPart = crawler.root.children[0].children[0];
+  assert.equal(zombies.hit(crawlerPart), 'zombie-hit');
+  assert.equal(zombies.hit(crawlerPart), 'zombie-stopped');
+  zombies.reset(modes.easy);
+  zombies.advance(3500, 0);
+  assert.equal(zombies.roots.length, 0);
+  assert.equal(scene.getObjectByName('Dust cloud'), undefined);
+  zombies.reset(modes.hard);
+  zombies.advance(3500, 0);
+  assert.equal(zombies.roots.length, 1);
 });

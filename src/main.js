@@ -1,6 +1,6 @@
 import { bindPointerLock, createAim } from './aim.js';
 import { createAudio } from './audio.js';
-import { createMotion, difficultyAt, timeAllowance } from './difficulty.js';
+import { createMotion, difficultyAt, modes, timeAllowance } from './difficulty.js';
 import { createDisplay, createTargets } from './display.js';
 import { createStage } from './environment.js';
 import { createInterface } from './interface.js';
@@ -8,7 +8,7 @@ import { createQuestionSource } from './questions.js';
 import { Run } from './run.js';
 import { createStorage } from './storage.js';
 import { lessons } from './tutorial.js';
-import { glock } from './weapons.js';
+import { createTrigger, glock } from './weapons.js';
 import { createZombies } from './zombies.js';
 import './style.css';
 
@@ -17,6 +17,7 @@ const ui = createInterface(root);
 const audio = createAudio();
 const storage = createStorage();
 const prefs = storage.settings;
+const trigger = createTrigger();
 let stage;
 let aim;
 let display;
@@ -55,6 +56,7 @@ function finish() {
   if (phase === 'over') return;
   cancelAnimationFrame(frameId);
   requested = false;
+  trigger.reset();
   audio.ambience(false);
   audio.play('over');
   storage.record(run.score, run.elapsed);
@@ -73,7 +75,11 @@ function renderFrame() {
     return;
   }
   const angle = run.lessons ? 0 : motion(run.elapsed, rate);
-  aim.update(run.elapsed);
+  const held = trigger.held(now);
+  aim.update(run.elapsed, held);
+  if (held) fire(now, true);
+  if (phase !== 'playing') return;
+  ui.weaponStatus(run.reloadAt !== null ? 'RELOADING' : run.rounds === 0 ? 'RIGHT CLICK TO RELOAD' : '');
   display.countdown(run.countdown());
   ui.crosshair(angle, run.elapsed < feedbackUntil ? feedback : '');
   stage.render();
@@ -84,6 +90,7 @@ function renderFrame() {
 function pause() {
   if (phase !== 'playing') return;
   cancelAnimationFrame(frameId);
+  trigger.reset();
   run.pause(performance.now());
   if (run.failure) {
     finish();
@@ -151,10 +158,15 @@ function play(tutorial = false) {
       return;
     }
   }
-  zombies.reset();
-  run = new Run(tutorial ? null : createQuestionSource(), timeAllowance, tutorial ? lessons : null, tutorial ? null : zombies);
+  const mode = modes[ui.mode()];
+  zombies.reset(mode);
+  trigger.reset();
+  run = new Run(tutorial ? null : createQuestionSource(),
+    (score, question) => timeAllowance(score, question) * mode.time,
+    tutorial ? lessons : null, tutorial ? null : zombies);
   ui.stopped(0);
-  ui.loadout(glock, tutorial);
+  ui.loadout(tutorial);
+  ui.weaponStatus('');
   motion = createMotion();
   aim.reset();
   feedback = '';
@@ -165,6 +177,7 @@ function play(tutorial = false) {
 }
 
 function exit() {
+  trigger.reset();
   requested = false;
   cancelAnimationFrame(frameId);
   lock.release();
@@ -192,11 +205,9 @@ ui.form.addEventListener('input', (event) => {
   storage.save();
 });
 
-ui.canvas.addEventListener('pointerdown', (event) => {
-  if (phase !== 'playing' || !lock.locked() || event.button !== 0) return;
-  event.preventDefault();
-  const result = run.shoot(performance.now(), () => targets.hit(stage.camera, run.zombies));
-  if (result !== 'blocked') {
+function fire(now, automatic) {
+  const result = run.shoot(now, () => targets.hit(stage.camera, run.zombies), automatic);
+  if (result !== 'blocked' && result !== 'empty') {
     aim.kick(run.elapsed, glock.recoil);
     audio.shot();
     feedback = result;
@@ -216,6 +227,21 @@ ui.canvas.addEventListener('pointerdown', (event) => {
     audio.play('impact');
     prepareQuestion();
   }
+}
+
+document.addEventListener('contextmenu', (event) => {
+  if (phase === 'playing' && lock.locked()) event.preventDefault();
+});
+document.addEventListener('mousedown', (event) => {
+  if (phase !== 'playing' || !lock.locked() || ![0, 2].includes(event.button)) return;
+  event.preventDefault();
+  const now = performance.now();
+  if (trigger.press(event.button, now)) fire(now, Boolean(trigger.held(now)));
+});
+
+document.addEventListener('mouseup', (event) => {
+  if (phase !== 'playing' || !lock.locked()) return;
+  if (trigger.release(event.button) && run.reload(performance.now())) audio.play('reload');
 });
 
 document.addEventListener('keydown', (event) => {
@@ -232,6 +258,7 @@ document.addEventListener('keydown', (event) => {
   if (phase === 'playing' && run.advanceLesson()) {
     event.preventDefault();
     if (run.complete) {
+      trigger.reset();
       cancelAnimationFrame(frameId);
       audio.ambience(false);
       show('complete');

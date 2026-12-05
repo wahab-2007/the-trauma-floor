@@ -20,11 +20,11 @@ export function createInterface(root) {
   root.innerHTML = `
     <canvas id="arena" aria-label="First-person arena" hidden></canvas>
     <div id="hud" hidden>
-      <div class="score" id="score-card">
+      <div class="sr-only" id="score-card">
         <div>SCORE <span id="current-score">0</span></div>
         <div>ZOMBIES STOPPED <span id="current-stopped">0</span></div>
       </div>
-      <div class="weapon" id="current-weapon"></div>
+      <p id="weapon-status" class="weapon-status" role="status" hidden></p>
       <aside id="lesson-card" class="lesson-card" aria-live="polite" hidden>
         <p id="lesson-progress"></p>
         <h2 id="lesson-title"></h2>
@@ -38,6 +38,12 @@ export function createInterface(root) {
       <div class="menu-landscape" aria-hidden="true"><i></i><i></i></div>
       <div class="menu-content">
         <h1 id="title"><span>THE TRAUMA</span><span>FLOOR</span></h1>
+        <fieldset class="mode-picker">
+          <legend>Difficulty</legend>
+          <label><input type="radio" name="difficulty" value="easy"><span>Easy</span></label>
+          <label><input type="radio" name="difficulty" value="medium" checked><span>Medium</span></label>
+          <label><input type="radio" name="difficulty" value="hard"><span>Hard</span></label>
+        </fieldset>
         <div class="menu-actions">
           <button type="button" class="primary" data-action="play">PLAY</button>
           <button type="button" data-action="tutorial">TUTORIAL</button>
@@ -64,9 +70,11 @@ export function createInterface(root) {
         <dl class="controls">
           <div><dt>MOUSE</dt><dd>AIM</dd></div>
           <div><dt>LEFT CLICK</dt><dd>SHOOT</dd></div>
+          <div><dt>RIGHT CLICK</dt><dd>RELOAD</dd></div>
+          <div><dt>HOLD BOTH</dt><dd>FULL AUTO</dd></div>
           <div><dt>ESC</dt><dd>PAUSE</dd></div>
         </dl>
-        <p class="warning">UNLIMITED AMMO</p>
+        <p class="warning">Full auto shakes your aim after one second.</p>
         <button type="button" data-action="menu">BACK</button>
       </div>
     </section>
@@ -119,6 +127,7 @@ export function createInterface(root) {
   const canvas = select('arena');
   const hud = select('hud');
   const reticle = select('crosshair');
+  const weaponStatus = select('weapon-status');
   const form = select('preferences');
 
   return {
@@ -137,8 +146,13 @@ export function createInterface(root) {
     best(score) { write('menu-best', score); },
     score(score) { write('current-score', score); },
     stopped(count) { write('current-stopped', count); },
-    loadout(weapon, tutorial) {
-      write('current-weapon', weapon.label);
+    mode() { return root.querySelector('input[name="difficulty"]:checked').value; },
+    weaponStatus(text) {
+      if (weaponStatus.textContent === text) return;
+      weaponStatus.textContent = text;
+      weaponStatus.hidden = !text;
+    },
+    loadout(tutorial) {
       select('score-card').hidden = tutorial;
       select('lesson-card').hidden = !tutorial;
     },
@@ -158,7 +172,7 @@ export function createInterface(root) {
     },
     crosshair(angle, feedback) {
       reticle.style.setProperty('--spin', `${angle}deg`);
-      reticle.dataset.feedback = feedback;
+      if (reticle.dataset.feedback !== feedback) reticle.dataset.feedback = feedback;
     },
     settings(prefs) {
       for (const name of ['sensitivity', 'volume', 'quality']) form.elements[name].value = prefs[name];

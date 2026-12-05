@@ -35,3 +35,11 @@ export function createMotion() {
     return angle;
   };
 }
+
+export const modes = {
+  easy: { time: 1.35, speed: .76, spacing: 1.28 },
+  medium: { time: 1, speed: 1, spacing: 1 },
+  hard: { time: .8, speed: 1.23, spacing: .78 },
+};
+
+export const zombieTimeBonus = 2000;

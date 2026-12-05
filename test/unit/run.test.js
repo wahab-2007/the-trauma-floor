@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { updateLook } from '../../src/aim.js';
+import { createAim, updateLook } from '../../src/aim.js';
 import { createMotion, difficultyAt, timeAllowance } from '../../src/difficulty.js';
 import { atom } from '../../src/logic.js';
 import { Run } from '../../src/run.js';
 import { lessons } from '../../src/tutorial.js';
-import { glock } from '../../src/weapons.js';
+import { createTrigger, glock } from '../../src/weapons.js';
 
 function activeRun(duration = 3500) {
   const run = new Run((score) => ({ answer: score % 2 === 0 }), () => duration);
@@ -14,13 +14,44 @@ function activeRun(duration = 3500) {
   return run;
 }
 
-test('misses never exhaust shots or require reloading', () => {
+test('the magazine empties and reloads without interrupting the question clock', () => {
   const run = activeRun(30_000);
-  for (let index = 0; index < 100; index += 1) {
-    assert.equal(run.shoot(70 + index * glock.shotInterval, () => undefined), 'miss');
+  for (let index = 0; index < glock.capacity; index += 1) {
+    assert.equal(run.shoot(100 + index * glock.shotInterval, () => undefined), 'miss');
   }
-  assert.equal(run.score, 0);
-  assert.equal(run.shoot(17_000, () => true), 'correct');
+  assert.equal(run.shoot(10_000, () => assert.fail('empty magazine raycast')), 'empty');
+  assert.equal(run.reload(10_001), true);
+  assert.equal(run.shoot(10_100, () => assert.fail('reloading raycast')), 'blocked');
+  assert.equal(run.deadline, 30_000);
+  assert.equal(run.shoot(10_001 + glock.reloadTime, () => true), 'correct');
+});
+
+test('holding both buttons enables fast shots without reloading on release', () => {
+  const trigger = createTrigger();
+  assert.equal(trigger.press(2, 20), false);
+  assert.equal(trigger.release(2), true);
+  assert.equal(trigger.press(0, 30), true);
+  assert.equal(trigger.press(2, 40), true);
+  assert.equal(trigger.held(1041), 1001);
+  assert.equal(trigger.release(2), false);
+  assert.equal(trigger.held(1100), 0);
+  const run = activeRun();
+  assert.equal(run.shoot(100, () => undefined), 'miss');
+  assert.equal(run.shoot(100 + glock.autoInterval, () => undefined, true), 'miss');
+});
+
+test('automatic aim shake starts after one second and recovers gradually', () => {
+  const camera = { rotation: { set(pitch, yaw) { this.pitch = pitch; this.yaw = yaw; } } };
+  const aim = createAim(camera, () => .95);
+  aim.update(1000, 1000);
+  assert.equal(camera.rotation.yaw, 0);
+  aim.update(1040, 1040);
+  const peak = camera.rotation.yaw;
+  assert.ok(peak > .5);
+  aim.update(1070, 0);
+  assert.ok(camera.rotation.yaw > .3 && camera.rotation.yaw < peak);
+  aim.update(2400, 0);
+  assert.ok(camera.rotation.yaw < .01);
 });
 
 test('Glock cadence gates shots and remains in effect across pauses', () => {

@@ -11,8 +11,8 @@ function lesson(title, hint, summary, left, options = {}) {
 }
 
 export const lessons = [
-  lesson('Aim and shoot', 'Move your mouse to aim, then left-click TRUE or FALSE. ⊤ and 1 mean true. ⊥ and 0 mean false. Esc pauses.',
-    '⊤ is true. You have unlimited shots, so take your time and try again if you miss.', atom('⊤')),
+  lesson('Aim and shoot', 'Move your mouse to aim, then left-click TRUE or FALSE. ⊤ and 1 mean true. ⊥ and 0 mean false. Right-click to reload. Esc pauses.',
+    '⊤ is true. You can take your time and reload as often as you need.', atom('⊤')),
   lesson('Negation', '¬ flips the value immediately after it. Work out anything inside parentheses first.',
     'The part inside parentheses is 1 ∧ 0, which is false. ¬ flips it to true.', not(binary('∧', one, zero))),
   lesson('Conjunction', '∧ means AND. It is true only when both sides are true.',

@@ -1,35 +1,38 @@
 import * as THREE from 'three';
-import { burstTime, createFireworks, launchTime } from './fireworks.js';
+import { modes } from './difficulty.js';
+import { createDust, dustTime } from './dust.js';
 
 const firstSpawn = 3200;
 const spawnDepth = 14.7;
 const contactDepth = 1.36;
 const lanes = [-3.85, 3.65, -2.65, 2.8];
 const cap = 4;
-const rotation = ['standard', 'purple', 'red', 'standard'];
+const rotation = ['standard', 'purple', 'red', 'crawler'];
 const variants = {
   standard: { speed: 1, skin: 0x8c9871, cloth: 0x655959, eyes: 0xc6d990 },
   purple: { speed: 1.55, skin: 0xae7ae2, cloth: 0x8451a9, eyes: 0xe8b9ff },
+  crawler: { speed: .56, hits: 2, skin: 0x95a08d, cloth: 0x535b66, eyes: 0xe1d1a8 },
   red: { speed: 1, hits: 12, skin: 0xd46765, cloth: 0x9d343e, eyes: 0xffad88 },
 };
 
 export function createZombies(scene, random = Math.random) {
   const geometry = new THREE.BoxGeometry();
-  const pants = new THREE.MeshStandardMaterial({ color: 0x333b43, roughness: .94 });
-  const shadow = new THREE.MeshStandardMaterial({ color: 0x333d34, roughness: .96 });
+  const pants = new THREE.MeshLambertMaterial({ color: 0x333b43 });
+  const shadow = new THREE.MeshLambertMaterial({ color: 0x333d34 });
   const materials = Object.fromEntries(Object.entries(variants).map(([kind, variant]) => [kind, {
-    skin: new THREE.MeshStandardMaterial({ color: variant.skin, roughness: 1 }),
-    cloth: new THREE.MeshStandardMaterial({ color: variant.cloth, roughness: .98 }),
+    skin: new THREE.MeshLambertMaterial({ color: variant.skin }),
+    cloth: new THREE.MeshLambertMaterial({ color: variant.cloth }),
     eyes: new THREE.MeshBasicMaterial({ color: variant.eyes }),
   }]));
   const active = [];
   const pool = [];
   const roots = [];
-  const launches = [];
-  const fireworks = createFireworks(scene);
+  const clouds = [];
+  const dust = createDust(scene);
   let elapsedTime = 0;
   let nextSpawn = firstSpawn;
   let lane = 0;
+  let mode = modes.medium;
 
   function piece(parent, material, x, y, z, w, h, d) {
     const mesh = new THREE.Mesh(geometry, material);
@@ -43,7 +46,13 @@ export function createZombies(scene, random = Math.random) {
     const { skin, cloth, eyes } = materials[kind];
     const root = new THREE.Group();
     const body = new THREE.Group();
-    root.add(body);
+    const pose = new THREE.Group();
+    root.add(pose);
+    pose.add(body);
+    if (kind === 'crawler') {
+      pose.rotation.x = 1.25;
+      pose.position.y = .16;
+    }
     piece(body, cloth, 0, 1.13, 0, .56, .69, .32);
     piece(body, skin, 0, 1.67, .025, .34, .35, .30);
     piece(body, shadow, -.018, 1.84, .013, .35, .064, .34);
@@ -64,7 +73,7 @@ export function createZombies(scene, random = Math.random) {
       leg.position.set(side * .142, .82, 0);
       piece(leg, pants, 0, -.376, 0, .23, .75, .25);
       piece(leg, shadow, 0, -.758, .074, .23, .137, .38);
-      root.add(leg);
+      pose.add(leg);
       return { arm, leg };
     });
     return { root, body, limbs, kind };
@@ -79,7 +88,7 @@ export function createZombies(scene, random = Math.random) {
     zombie.stride = variant.speed;
     zombie.started = at;
     zombie.lane = lanes[lane % lanes.length];
-    const speed = (1.37 + Math.min(score, 45) * .023) * variant.speed;
+    const speed = (1.37 + Math.min(score, 45) * .023) * variant.speed * mode.speed;
     zombie.arrival = at + (spawnDepth - contactDepth) / speed * 1000;
     lane += 1;
     zombie.root.userData.zombie = zombie;
@@ -100,64 +109,46 @@ export function createZombies(scene, random = Math.random) {
     pool.push(zombie);
   }
 
-  function launch(zombie) {
+  function disintegrate(zombie) {
     detach(zombie);
-    const origin = zombie.root.position.clone();
-    const height = Math.min(7.5, 1.05 - origin.z * .40);
-    launches.push({ zombie, origin, height, start: elapsedTime, spark: null });
+    clouds.push({ mesh: dust.cloud(zombie.root.position), start: elapsedTime });
+    recycle(zombie);
   }
 
-  function updateLaunches(elapsed) {
-    for (let i = launches.length - 1; i >= 0; i -= 1) {
-      const flight = launches[i];
-      const age = elapsed - flight.start;
-      if (age < launchTime) {
-        const progress = age / launchTime;
-        flight.zombie.root.position.y = flight.origin.y + flight.height * progress;
-        continue;
-      }
-      if (flight.zombie) {
-        const color = variants[flight.zombie.kind].eyes;
-        recycle(flight.zombie);
-        flight.zombie = null;
-        if (age < launchTime + burstTime) {
-          const center = flight.origin.clone();
-          center.y += flight.height + .85;
-          flight.spark = fireworks.burst(center, color);
-        }
-      }
-      if (age >= launchTime + burstTime) {
-        if (flight.spark) fireworks.remove(flight.spark);
-        launches.splice(i, 1);
+  function updateClouds(elapsed) {
+    for (let i = clouds.length - 1; i >= 0; i -= 1) {
+      const cloud = clouds[i];
+      const age = (elapsed - cloud.start) / dustTime;
+      if (age >= 1) {
+        dust.remove(cloud.mesh);
+        clouds.splice(i, 1);
       } else {
-        flight.spark.material.uniforms.age.value = (age - launchTime) / burstTime;
+        cloud.mesh.material.uniforms.age.value = age;
       }
     }
   }
 
   return {
     roots,
-    reset() {
+    reset(selectedMode = modes.medium) {
+      mode = selectedMode;
       while (active.length) {
         const zombie = active.at(-1);
         detach(zombie);
         recycle(zombie);
       }
-      for (const flight of launches) {
-        if (flight.zombie) recycle(flight.zombie);
-        if (flight.spark) fireworks.remove(flight.spark);
-      }
-      launches.length = 0;
+      for (const cloud of clouds) dust.remove(cloud.mesh);
+      clouds.length = 0;
       elapsedTime = 0;
-      nextSpawn = firstSpawn;
+      nextSpawn = firstSpawn * mode.spacing;
       lane = 0;
     },
     advance(elapsed, score) {
       elapsedTime = elapsed;
-      updateLaunches(elapsed);
+      updateClouds(elapsed);
       while (nextSpawn <= elapsed && active.length < cap) {
         spawn(nextSpawn, score);
-        nextSpawn += Math.max(2600, 5600 - score * 74);
+        nextSpawn += Math.max(2600, 5600 - score * 74) * mode.spacing;
       }
       if (nextSpawn <= elapsed) nextSpawn = elapsed + 800;
       let breach;
@@ -189,7 +180,7 @@ export function createZombies(scene, random = Math.random) {
       const zombie = root.userData.zombie;
       zombie.hitsLeft -= 1;
       if (zombie.hitsLeft > 0) return 'zombie-hit';
-      launch(zombie);
+      disintegrate(zombie);
       return 'zombie-stopped';
     },
   };

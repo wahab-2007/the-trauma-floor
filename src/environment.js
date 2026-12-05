@@ -86,7 +86,7 @@ function addStreet(scene) {
     block('lamp', x - side * 1.26, 5.42, z, .58, .13, .37);
     const lamp = new THREE.PointLight(0xffb46d, 34, 13);
     lamp.position.set(x - side * 1.26, 5.30, z);
-    if (index < 3) scene.add(lamp);
+    if (index === 0) scene.add(lamp);
   }
   for (const x of [-7.87, -7.38]) block('line', x, 5.75, -30, .028, .03, 73);
 
@@ -110,7 +110,7 @@ function addStreet(scene) {
 }
 
 export function createStage(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.setClearColor(fog);
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(fog, .073);
@@ -131,8 +131,9 @@ export function createStage(canvas) {
     camera.fov = Math.min(94, Math.max(58, vertical));
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
-    const cap = { low: 0.85, medium: 1.25, high: 1.75 }[quality];
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
+    const pixels = { low: 460_000, medium: 900_000, high: 1_400_000 }[quality];
+    const screenPixels = Math.max(1, canvas.clientWidth * canvas.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1, Math.sqrt(pixels / screenPixels)));
     renderer.setSize(Math.max(1, canvas.clientWidth), Math.max(1, canvas.clientHeight), false);
   }
   return {

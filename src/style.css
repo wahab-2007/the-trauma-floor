@@ -37,20 +37,30 @@ button.primary {
 button.primary:hover { border-color: #ffe5bb; }
 #arena { position: fixed; inset: 0; width: 100%; height: 100%; outline: 0; }
 #hud { position: fixed; inset: 0; pointer-events: none; }
-.score, .weapon {
+.weapon-status {
   position: absolute;
-  top: 21px;
-  padding: .60rem .82rem;
-  border: 1px solid #a8a4a170;
-  border-radius: 22px;
-  color: #eee0cb;
-  background: var(--glass);
-  box-shadow: 0 3px 12px #0008, 0 1px 0 #e7c08d2e inset;
+  top: calc(50% + 25px);
+  width: 100%;
+  margin: 0;
+  text-align: center;
+  color: #ffdbab;
+  font: 600 .65rem var(--mono);
+  text-shadow: 0 1px 4px #000;
 }
-.score { left: 22px; font: 600 .63rem var(--mono); letter-spacing: .11em; }
-.score div + div { margin-top: .32rem; }
-.score span { margin-left: .38rem; }
-.weapon { right: 22px; font-size: .72rem; font-weight: 750; }
+.mode-picker {
+  display: flex;
+  justify-content: center;
+  gap: .35rem;
+  margin: 0 auto .9rem;
+  padding: .45rem;
+  border: 0;
+}
+.mode-picker legend { margin: auto; color: #d3bda5; font: .68rem var(--mono); }
+.mode-picker label { cursor: pointer; }
+.mode-picker input { position: absolute; opacity: 0; }
+.mode-picker span { display: block; padding: .35rem .63rem; border: 1px solid #5f5448; border-radius: 5px; font-size: .8rem; }
+.mode-picker input:checked + span { color: #ffdbab; border-color: #d49a62; background: #463425; }
+.mode-picker input:focus-visible + span { outline: 2px solid #ffdbab; outline-offset: 2px; }
 #crosshair {
   position: absolute;
   top: 50%;

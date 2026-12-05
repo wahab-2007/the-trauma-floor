@@ -1,3 +1,4 @@
+import { zombieTimeBonus } from './difficulty.js';
 import { glock } from './weapons.js';
 
 export class Run {
@@ -7,7 +8,9 @@ export class Run {
     this.lessons = lessons;
     this.zombies = zombies;
     this.stopped = 0;
-    this.nextShotAt = 0;
+    this.lastShotAt = -Infinity;
+    this.rounds = glock.capacity;
+    this.reloadAt = null;
     this.score = 0;
     this.elapsed = 0;
     this.lastTime = null;
@@ -40,8 +43,13 @@ export class Run {
 
   tick(now) {
     if (this.lastTime === null || this.failure || this.complete) return;
-    this.elapsed += Math.max(0, now - this.lastTime);
+    if (now <= this.lastTime) return;
+    this.elapsed += now - this.lastTime;
     this.lastTime = now;
+    if (this.reloadAt !== null && this.elapsed >= this.reloadAt) {
+      this.rounds = glock.capacity;
+      this.reloadAt = null;
+    }
     const expired = this.deadline !== null && this.elapsed >= this.deadline;
     if (expired) this.elapsed = this.deadline;
     const breach = this.zombies?.advance(this.elapsed, this.score);
@@ -55,7 +63,7 @@ export class Run {
 
   countdown() {
     if (this.lessons) return null;
-    return this.deadline === null ? 1 : Math.max(0, (this.deadline - this.elapsed) / this.allowance);
+    return this.deadline === null ? 1 : Math.min(1, Math.max(0, (this.deadline - this.elapsed) / this.allowance));
   }
 
   advanceLesson() {
@@ -68,14 +76,28 @@ export class Run {
     return true;
   }
 
-  shoot(now, getHit) {
+  reload(now) {
+    this.tick(now);
+    if (this.lastTime === null || this.failure || this.complete || this.reloadAt !== null || this.rounds === glock.capacity) return false;
+    this.reloadAt = this.elapsed + glock.reloadTime;
+    return true;
+  }
+
+  shoot(now, getHit, automatic = false) {
     this.tick(now);
     if (this.failure || this.complete || this.lastTime === null || !this.isReady || this.answered) return 'blocked';
-    if (this.elapsed < this.nextShotAt) return 'blocked';
-    this.nextShotAt = this.elapsed + glock.shotInterval;
+    if (this.reloadAt !== null) return 'blocked';
+    const interval = automatic ? glock.autoInterval : glock.shotInterval;
+    if (this.elapsed - this.lastShotAt < interval) return 'blocked';
+    this.lastShotAt = this.elapsed;
+    if (!this.rounds) return 'empty';
+    this.rounds -= 1;
     const hit = getHit();
     if (hit === undefined) return 'miss';
-    if (hit === 'zombie-stopped') this.stopped += 1;
+    if (hit === 'zombie-stopped') {
+      this.stopped += 1;
+      if (this.deadline !== null) this.deadline += zombieTimeBonus;
+    }
     if (hit === 'zombie-hit' || hit === 'zombie-stopped') return hit;
     if (hit !== this.question.answer) {
       if (!this.lessons) this.failure = { reason: 'incorrect', hit };

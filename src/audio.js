@@ -74,6 +74,7 @@ function synthesize(context) {
   return {
     reports: [gunshot(pistolReport), gunshot(pistolReport)],
     wind,
+    reload: buffer(.8, (t) => metal(t) * .23 + metal(t - .24) * .43 + metal(t - .61) * .34),
     impact: buffer(0.45, (t) => metal(t) * 0.36 + ring(t, 17, 376) * 0.21 + ring(t, 13, 123) * 0.13),
     start: buffer(0.72, (t) => (ring(t, 5, 392) + ring(t, 7, 588) * 0.32) * Math.min(1, t * 27) * 0.16),
     over: buffer(2.3, (t) => (ring(t, 1.7, 148) + ring(t, 2.6, 197) * 0.66) * Math.min(1, t * 23) * 0.21),
@@ -90,6 +91,7 @@ export function createAudio() {
   let muted = false;
   let variation = 0;
   const decoded = new Map();
+  const shotVoices = new Set();
   const downloads = Object.entries(clipUrls).map(async ([name, url]) => {
     try {
       const response = await fetch(url);
@@ -107,6 +109,7 @@ export function createAudio() {
     source.loop = loop;
     source.connect(destination);
     source.start();
+    return source;
   }
 
   return {
@@ -153,7 +156,16 @@ export function createAudio() {
     play(name) { playBuffer(sounds?.[name]); },
     shot() {
       const recording = decoded.get(`./sounds/pistol-${variation + 1}.mp3`);
-      playBuffer(recording ?? sounds?.reports[variation], shots);
+      if (shotVoices.size >= 8) {
+        const oldest = shotVoices.values().next().value;
+        shotVoices.delete(oldest);
+        oldest.stop();
+      }
+      const source = playBuffer(recording ?? sounds?.reports[variation], shots);
+      if (source) {
+        shotVoices.add(source);
+        source.onended = () => shotVoices.delete(source);
+      }
       variation = 1 - variation;
     },
   };
