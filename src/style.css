@@ -69,7 +69,7 @@ button.primary:hover { border-color: #ffe5bb; }
 #crosshair i:nth-child(3) { left: 0; }
 #crosshair i:nth-child(4) { right: 0; }
 #crosshair[data-feedback="miss"] { opacity: .45; }
-#crosshair[data-feedback="correct"], #crosshair[data-feedback="zombie"] { color: #e5ff9b; }
+#crosshair[data-feedback="correct"], #crosshair[data-feedback="zombie-hit"], #crosshair[data-feedback="zombie-stopped"] { color: #e5ff9b; }
 #crosshair[data-feedback="incorrect"] { color: #ffd5a5; }
 .lesson-card {
   position: absolute;

@@ -160,8 +160,7 @@ export function createTargets(scene) {
         enemies.length = 0;
         const enemy = ray.intersectObjects(zombies.roots, true, enemies)[0];
         if (enemy && (!target || enemy.distance < target.distance)) {
-          zombies.hit(enemy.object);
-          return 'zombie';
+          return zombies.hit(enemy.object);
         }
       }
       return target?.object.userData.answer;

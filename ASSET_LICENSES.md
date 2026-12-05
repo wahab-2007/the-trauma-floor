@@ -14,12 +14,9 @@ The dependency licences for Three.js, Vite, and the test tooling are distributed
 
 The [Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) recordings
 were obtained from [Sidekick Sounds at commit 4f3a077](https://github.com/blkpanfa/sidekick-sounds/tree/4f3a077c12057b4f91e14803a7e3c9d564f6afaa).
-The two near single-shot takes for each instrument were high-pass filtered, trimmed or padded, faded out,
+The two near Walther PPQ single-shot takes used as stand-ins for the in-game Glock sound were high-pass filtered, trimmed or padded, faded out,
 and encoded to stereo MP3. The original recordings and cuts are available under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/).
 
 | Game assets in `src/sounds/` | Source recordings |
 | --- | --- |
 | `pistol-1.mp3`, `pistol-2.mp3` | `gun/pistol/walther-ppq-near-shot{1,2}.flac` |
-| `ak-1.mp3`, `ak-2.mp3` | `gun/automatic/ak-47-near-shot{1,2}.flac` |
-| `shotgun-1.mp3`, `shotgun-2.mp3` | `gun/shotgun/mossberg-near-shot{1,2}.flac` |
-| `revolver-1.mp3`, `revolver-2.mp3` | `gun/revolver/smith-wesson-642-near-shot{1,2}.flac` |

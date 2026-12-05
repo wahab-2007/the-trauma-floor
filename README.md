@@ -10,7 +10,7 @@ A first-person browser game for AF2 / COMPSCI2003 propositional logic practice. 
 | Esc | Pause |
 | Space or Enter at game over | Retry |
 
-Each timed run assigns a different weapon with unlimited ammunition. **Tutorial** has 20 guided lessons with unlimited time, explanations, and retries. Zombies appear only in timed runs. Tutorial answers do not count toward timed high scores. Use a desktop browser with WebGL 2 and a mouse. If pointer lock is denied, click **Resume** to try again.
+The Glock is semi-automatic and has unlimited ammunition. Standard zombies and faster purple runners each take 3–7 hits, rolled when they spawn. Red zombies move at standard speed and take 12 hits. **Tutorial** has 20 guided lessons with unlimited time, explanations, and retries. Zombies appear only in timed runs. Tutorial answers do not count toward timed high scores. Use a desktop browser with WebGL 2 and a mouse. If pointer lock is denied, click **Resume** to try again.
 
 ## Develop
 

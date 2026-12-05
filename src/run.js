@@ -1,3 +1,5 @@
+import { glock } from './weapons.js';
+
 export class Run {
   constructor(nextQuestion, getAllowance, lessons = null, zombies = null) {
     this.nextQuestion = nextQuestion;
@@ -5,6 +7,7 @@ export class Run {
     this.lessons = lessons;
     this.zombies = zombies;
     this.stopped = 0;
+    this.nextShotAt = 0;
     this.score = 0;
     this.elapsed = 0;
     this.lastTime = null;
@@ -68,12 +71,12 @@ export class Run {
   shoot(now, getHit) {
     this.tick(now);
     if (this.failure || this.complete || this.lastTime === null || !this.isReady || this.answered) return 'blocked';
+    if (this.elapsed < this.nextShotAt) return 'blocked';
+    this.nextShotAt = this.elapsed + glock.shotInterval;
     const hit = getHit();
     if (hit === undefined) return 'miss';
-    if (hit === 'zombie') {
-      this.stopped += 1;
-      return 'zombie';
-    }
+    if (hit === 'zombie-stopped') this.stopped += 1;
+    if (hit === 'zombie-hit' || hit === 'zombie-stopped') return hit;
     if (hit !== this.question.answer) {
       if (!this.lessons) this.failure = { reason: 'incorrect', hit };
       return 'incorrect';

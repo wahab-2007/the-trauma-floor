@@ -1,11 +1,8 @@
 const tau = 2 * Math.PI;
 const clipUrls = import.meta.glob('./sounds/*.mp3', { eager: true, query: '?url', import: 'default' });
 
-const reports = {
-  pistol: { body: 0.56, crack: 0.77, lowpass: 0.16, decay: 43, reflection: 0.19, action: [[0.035, 0.12]] },
-  ak: { body: 0.74, crack: 1.03, lowpass: 0.12, decay: 34, reflection: 0.32, action: [[0.027, 0.10], [0.071, 0.06]] },
-  shotgun: { body: 1.26, crack: 0.63, lowpass: 0.074, decay: 23, reflection: 0.46, action: [[0.26, 0.16], [0.37, 0.23]] },
-  revolver: { body: 0.95, crack: 0.87, lowpass: 0.093, decay: 28, reflection: 0.39, action: [] },
+const pistolReport = {
+  body: 0.56, crack: 0.77, lowpass: 0.16, decay: 43, reflection: 0.19, action: [[0.035, 0.12]],
 };
 
 function synthesize(context) {
@@ -75,8 +72,7 @@ function synthesize(context) {
   });
 
   return {
-    reports: Object.fromEntries(Object.entries(reports).map(([name, profile]) =>
-      [name, [gunshot(profile), gunshot(profile)]])),
+    reports: [gunshot(pistolReport), gunshot(pistolReport)],
     wind,
     impact: buffer(0.45, (t) => metal(t) * 0.36 + ring(t, 17, 376) * 0.21 + ring(t, 13, 123) * 0.13),
     start: buffer(0.72, (t) => (ring(t, 5, 392) + ring(t, 7, 588) * 0.32) * Math.min(1, t * 27) * 0.16),
@@ -155,9 +151,9 @@ export function createAudio() {
       if (atmosphere) atmosphere.gain.setTargetAtTime(on ? 0.38 : 0, context.currentTime, 0.09);
     },
     play(name) { playBuffer(sounds?.[name]); },
-    shot(weapon) {
-      const recording = decoded.get(`./sounds/${weapon}-${variation + 1}.mp3`);
-      playBuffer(recording ?? sounds?.reports[weapon]?.[variation], shots);
+    shot() {
+      const recording = decoded.get(`./sounds/pistol-${variation + 1}.mp3`);
+      playBuffer(recording ?? sounds?.reports[variation], shots);
       variation = 1 - variation;
     },
   };

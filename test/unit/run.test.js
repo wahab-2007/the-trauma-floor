@@ -5,7 +5,7 @@ import { createMotion, difficultyAt, timeAllowance } from '../../src/difficulty.
 import { atom } from '../../src/logic.js';
 import { Run } from '../../src/run.js';
 import { lessons } from '../../src/tutorial.js';
-import { nextWeapon, weapons } from '../../src/weapons.js';
+import { glock } from '../../src/weapons.js';
 
 function activeRun(duration = 3500) {
   const run = new Run((score) => ({ answer: score % 2 === 0 }), () => duration);
@@ -15,20 +15,23 @@ function activeRun(duration = 3500) {
 }
 
 test('misses never exhaust shots or require reloading', () => {
-  const run = activeRun();
+  const run = activeRun(30_000);
   for (let index = 0; index < 100; index += 1) {
-    assert.equal(run.shoot(70 + index, () => undefined), 'miss');
+    assert.equal(run.shoot(70 + index * glock.shotInterval, () => undefined), 'miss');
   }
   assert.equal(run.score, 0);
-  assert.equal(run.shoot(300, () => true), 'correct');
+  assert.equal(run.shoot(17_000, () => true), 'correct');
 });
 
-test('each new weapon differs from the previous run', () => {
-  for (const prior of weapons) {
-    const available = [0.05, 0.45, 0.85].map((value) => nextWeapon(prior, () => value));
-    assert.equal(new Set(available).size, weapons.length - 1);
-    assert.equal(available.includes(prior), false);
-  }
+test('Glock cadence gates shots and remains in effect across pauses', () => {
+  const run = activeRun();
+  assert.equal(run.shoot(100, () => undefined), 'miss');
+  assert.equal(run.shoot(100 + glock.shotInterval - 1, () => assert.fail('shot during cooldown')), 'blocked');
+  assert.equal(run.shoot(100 + glock.shotInterval, () => undefined), 'miss');
+  run.pause(100 + glock.shotInterval + 10);
+  run.resume(1_000);
+  assert.equal(run.shoot(1_001, () => assert.fail('pause must not clear cooldown')), 'blocked');
+  assert.equal(run.shoot(1_000 + glock.shotInterval, () => true), 'correct');
 });
 
 test('all tutorial lessons allow unlimited time, incorrect guesses, and advancement after a correct answer', () => {

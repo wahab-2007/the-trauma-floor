@@ -5,14 +5,22 @@ const spawnDepth = 14.7;
 const contactDepth = 1.36;
 const lanes = [-3.85, 3.65, -2.65, 2.8];
 const cap = 4;
+const rotation = ['standard', 'purple', 'red', 'standard'];
+const variants = {
+  standard: { speed: 1, skin: 0x8c9871, cloth: 0x655959, eyes: 0xc6d990 },
+  purple: { speed: 1.55, skin: 0xae7ae2, cloth: 0x8451a9, eyes: 0xe8b9ff },
+  red: { speed: 1, hits: 12, skin: 0xd46765, cloth: 0x9d343e, eyes: 0xffad88 },
+};
 
-export function createZombies(scene) {
+export function createZombies(scene, random = Math.random) {
   const geometry = new THREE.BoxGeometry();
-  const skin = new THREE.MeshStandardMaterial({ color: 0x8c9871, roughness: 1 });
-  const cloth = new THREE.MeshStandardMaterial({ color: 0x655959, roughness: .98 });
   const pants = new THREE.MeshStandardMaterial({ color: 0x333b43, roughness: .94 });
   const shadow = new THREE.MeshStandardMaterial({ color: 0x333d34, roughness: .96 });
-  const eyes = new THREE.MeshBasicMaterial({ color: 0xc6d990 });
+  const materials = Object.fromEntries(Object.entries(variants).map(([kind, variant]) => [kind, {
+    skin: new THREE.MeshStandardMaterial({ color: variant.skin, roughness: 1 }),
+    cloth: new THREE.MeshStandardMaterial({ color: variant.cloth, roughness: .98 }),
+    eyes: new THREE.MeshBasicMaterial({ color: variant.eyes }),
+  }]));
   const active = [];
   const pool = [];
   const roots = [];
@@ -27,7 +35,8 @@ export function createZombies(scene) {
     return mesh;
   }
 
-  function figure() {
+  function figure(kind) {
+    const { skin, cloth, eyes } = materials[kind];
     const root = new THREE.Group();
     const body = new THREE.Group();
     root.add(body);
@@ -54,14 +63,19 @@ export function createZombies(scene) {
       root.add(leg);
       return { arm, leg };
     });
-    return { root, body, limbs };
+    return { root, body, limbs, kind };
   }
 
   function spawn(at, score) {
-    const zombie = pool.pop() ?? figure();
+    const kind = rotation[lane % rotation.length];
+    const variant = variants[kind];
+    const index = pool.findIndex((zombie) => zombie.kind === kind);
+    const zombie = index < 0 ? figure(kind) : pool.splice(index, 1)[0];
+    zombie.hitsLeft = variant.hits ?? 3 + Math.floor(random() * 5);
+    zombie.stride = variant.speed;
     zombie.started = at;
     zombie.lane = lanes[lane % lanes.length];
-    const speed = 1.37 + Math.min(score, 45) * .023;
+    const speed = (1.37 + Math.min(score, 45) * .023) * variant.speed;
     zombie.arrival = at + (spawnDepth - contactDepth) / speed * 1000;
     lane += 1;
     zombie.root.userData.zombie = zombie;
@@ -98,7 +112,7 @@ export function createZombies(scene) {
           breach = Math.min(breach ?? Infinity, zombie.arrival);
         }
         const progress = Math.min(1, (elapsed - zombie.started) / (zombie.arrival - zombie.started));
-        const step = (elapsed - zombie.started) * (.0074 + Math.min(score, 50) * .000047);
+        const step = (elapsed - zombie.started) * (.0074 + Math.min(score, 50) * .000047) * zombie.stride;
         const x = zombie.lane * (1 - progress) ** 1.18;
         const z = -THREE.MathUtils.lerp(spawnDepth, contactDepth, progress);
         zombie.root.position.set(x, 0, z);
@@ -117,7 +131,12 @@ export function createZombies(scene) {
     hit(part) {
       let root = part;
       while (root && !root.userData.zombie) root = root.parent;
-      if (root) remove(root.userData.zombie);
+      if (!root) return undefined;
+      const zombie = root.userData.zombie;
+      zombie.hitsLeft -= 1;
+      if (zombie.hitsLeft > 0) return 'zombie-hit';
+      remove(zombie);
+      return 'zombie-stopped';
     },
   };
 }

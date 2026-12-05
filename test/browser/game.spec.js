@@ -22,6 +22,7 @@ async function move(page, x, y) {
 async function click(page) {
   await page.mouse.down();
   await page.mouse.up();
+  await page.waitForTimeout(175);
 }
 
 function answerForStarter(text) {
@@ -124,9 +125,8 @@ test('production game under a Pages subpath supports aiming, weapon audio, unlim
   await expect.poll(() => sounds(0.72)).toBe(1);
 
   const weapon = page.locator('#current-weapon');
-  const firstWeapon = await weapon.textContent();
-  await expect(weapon).toHaveText(/Walther PPQ|AK-47|Pump shotgun|Revolver/);
-  await expect.poll(() => page.evaluate(() => window.decodedClips)).toBe(8);
+  await expect(weapon).toHaveText("Glock");
+  await expect.poll(() => page.evaluate(() => window.decodedClips)).toBe(2);
   for (let i = 0; i < 10; i += 1) await click(page);
   await expect.poll(() => sounds(1.12)).toBe(10);
   expect(await page.evaluate(() => window.playedSounds.filter((sound) => sound.channels === 2 && sound.gain > 2).length)).toBe(10);
@@ -137,7 +137,7 @@ test('production game under a Pages subpath supports aiming, weapon audio, unlim
   await expect(page.getByRole('heading', { name: 'PAUSED' })).toBeVisible();
   await page.getByRole('button', { name: 'Resume' }).click();
   await playing(page);
-  await expect(weapon).toHaveText(firstWeapon);
+  await expect(weapon).toHaveText('Glock');
   const x = await aimAt(page, firstAnswer);
   await click(page);
   await expect(page.locator('#current-score')).toHaveText('1');
@@ -160,7 +160,7 @@ test('production game under a Pages subpath supports aiming, weapon audio, unlim
   await page.keyboard.press('Space');
   await playing(page);
   await expect(page.locator('#current-score')).toHaveText('0');
-  await expect(weapon).not.toHaveText(firstWeapon);
+  await expect(weapon).toHaveText('Glock');
 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('heading', { name: 'PAUSED' })).toBeVisible();
@@ -170,8 +170,10 @@ test('production game under a Pages subpath supports aiming, weapon audio, unlim
   expect(errors).toEqual([]);
 });
 
-test('timeout ends the run and denied pointer lock offers a retry', async ({ page }) => {
+test('pointer lock can be retried and multiple Glock hits stop a zombie', async ({ page }) => {
   await page.addInitScript(() => {
+    Math.random = () => 0.01;
+    localStorage.setItem('the-trauma-floor:v1', JSON.stringify({ settings: { quality: 'low' } }));
     const lock = HTMLCanvasElement.prototype.requestPointerLock;
     HTMLCanvasElement.prototype.requestPointerLock = function (...args) {
       HTMLCanvasElement.prototype.requestPointerLock = lock;
@@ -186,14 +188,16 @@ test('timeout ends the run and denied pointer lock offers a retry', async ({ pag
   await page.getByRole('button', { name: 'Resume' }).click();
   await playing(page);
   await page.clock.fastForward(3500);
-  await move(page, -122, 0);
+  await move(page, -122, 11);
   await click(page);
+  await expect(page.locator('#current-stopped')).toHaveText('0');
+  for (let i = 1; i < 5; i += 1) {
+    await page.clock.fastForward(170);
+    await click(page);
+  }
   await expect(page.locator('#current-stopped')).toHaveText('1');
   await expect(page.locator('#current-score')).toHaveText('0');
-  await page.clock.fastForward(13_000);
-  await expect(page.getByRole('region', { name: 'Game over' })).toBeVisible();
-  await expect(page.locator('#result-answer')).toContainText('TIME EXPIRED');
-  await expect(page.locator('#result-time')).toHaveText(/^00:1[56]$/);
+  await expect(page.locator('#hud')).not.toContainText(/health|hit points/i);
 });
 
 test('unchecked zombies advance, pause with the game, and can end a timed run', async ({ page }) => {

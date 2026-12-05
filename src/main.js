@@ -8,7 +8,7 @@ import { createQuestionSource } from './questions.js';
 import { Run } from './run.js';
 import { createStorage } from './storage.js';
 import { lessons } from './tutorial.js';
-import { nextWeapon, weapons } from './weapons.js';
+import { glock } from './weapons.js';
 import { createZombies } from './zombies.js';
 import './style.css';
 
@@ -26,8 +26,6 @@ let phase = 'menu';
 let requested = false;
 let contextLost = false;
 let run;
-let weapon;
-let lastWeapon;
 let motion;
 let rate;
 let frameId;
@@ -156,9 +154,7 @@ function play(tutorial = false) {
   zombies.reset();
   run = new Run(tutorial ? null : createQuestionSource(), timeAllowance, tutorial ? lessons : null, tutorial ? null : zombies);
   ui.stopped(0);
-  weapon = tutorial ? weapons[0] : nextWeapon(lastWeapon);
-  if (!tutorial) lastWeapon = weapon;
-  ui.loadout(weapon, tutorial);
+  ui.loadout(glock, tutorial);
   motion = createMotion();
   aim.reset();
   feedback = '';
@@ -200,15 +196,15 @@ ui.canvas.addEventListener('pointerdown', (event) => {
   if (phase !== 'playing' || !lock.locked() || event.button !== 0) return;
   event.preventDefault();
   const result = run.shoot(performance.now(), () => targets.hit(stage.camera, run.zombies));
-  if (result === 'miss' || result === 'correct' || result === 'incorrect' || result === 'zombie') {
-    aim.kick(run.elapsed, weapon.recoil);
-    audio.shot(weapon.id);
+  if (result !== 'blocked') {
+    aim.kick(run.elapsed, glock.recoil);
+    audio.shot();
     feedback = result;
     feedbackUntil = run.elapsed + 115;
   }
   if (run.failure) {
     finish();
-  } else if (result === 'zombie') {
+  } else if (result === 'zombie-stopped') {
     ui.stopped(run.stopped);
     audio.play('impact');
   } else if (run.lessons && ['correct', 'incorrect'].includes(result)) {
