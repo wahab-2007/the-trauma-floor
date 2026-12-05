@@ -4,6 +4,8 @@ import { updateLook } from '../../src/aim.js';
 import { createMotion, difficultyAt, timeAllowance } from '../../src/difficulty.js';
 import { atom } from '../../src/logic.js';
 import { Run } from '../../src/run.js';
+import { lessons } from '../../src/tutorial.js';
+import { nextWeapon, weapons } from '../../src/weapons.js';
 
 function activeRun(duration = 3500) {
   const run = new Run((score) => ({ answer: score % 2 === 0 }), () => duration);
@@ -12,31 +14,42 @@ function activeRun(duration = 3500) {
   return run;
 }
 
-test('exactly six misses consume all rounds and an empty cylinder dry fires', () => {
+test('misses never exhaust shots or require reloading', () => {
   const run = activeRun();
-  for (let index = 0; index < 6; index += 1) {
+  for (let index = 0; index < 100; index += 1) {
     assert.equal(run.shoot(70 + index, () => undefined), 'miss');
   }
-  assert.equal(run.rounds, 0);
-  assert.equal(run.shoot(80, () => assert.fail('dry firing raycast')), 'dry');
   assert.equal(run.score, 0);
+  assert.equal(run.shoot(300, () => true), 'correct');
 });
 
-test('reload is manual, takes 1.5 seconds, and never pauses the question timer', () => {
-  const run = activeRun();
-  assert.equal(run.reload(100), false);
-  run.shoot(200, () => undefined);
-  assert.equal(run.reload(220), true);
-  assert.equal(run.reload(320), false);
-  assert.equal(run.shoot(1719, () => assert.fail('shot while reloading')), 'blocked');
-  assert.equal(run.rounds, 5);
-  assert.ok(run.countdown() < 0.6);
-  run.tick(1720);
-  assert.equal(run.rounds, 6);
-  assert.equal(run.reloadAt, null);
-  assert.equal(run.shoot(1750, () => true), 'correct');
-  assert.equal(run.score, 1);
-  assert.equal(run.rounds, 5);
+test('each new weapon differs from the previous run', () => {
+  for (const prior of weapons) {
+    const available = [0.05, 0.45, 0.85].map((value) => nextWeapon(prior, () => value));
+    assert.equal(new Set(available).size, weapons.length - 1);
+    assert.equal(available.includes(prior), false);
+  }
+});
+
+test('all tutorial lessons allow unlimited time, incorrect guesses, and advancement after a correct answer', () => {
+  const run = new Run(null, () => assert.fail('tutorial must never start a timer'), lessons);
+  const answers = [true, true, false, true, false, false, true, true, false, false, true, false, true, true, true, true, false, true, true, true];
+  run.resume(0);
+  for (const [index, answer] of answers.entries()) {
+    const now = index * 100_000;
+    assert.equal(run.question.answer, answer);
+    run.ready(now);
+    assert.equal(run.countdown(), null);
+    assert.equal(run.advanceLesson(), false);
+    assert.equal(run.shoot(now + 50_000, () => !answer), 'incorrect');
+    assert.equal(run.failure, null);
+    assert.equal(run.shoot(now + 51_000, () => answer), 'correct');
+    assert.equal(run.shoot(now + 52_000, () => assert.fail('already answered')), 'blocked');
+    assert.equal(run.advanceLesson(), true);
+  }
+  assert.equal(run.complete, true);
+  assert.equal(run.score, lessons.length);
+  assert.equal(run.advanceLesson(), false);
 });
 
 test('correct answers transition once and the next timer starts when ready', () => {
@@ -52,23 +65,19 @@ test('correct answers transition once and the next timer starts when ready', () 
   assert.equal(run.score, 1);
 });
 
-test('pause freezes elapsed time, countdown and reload, while timeout immediately ends an active run', () => {
+test('pause freezes elapsed time and countdown, while timeout ends an active run', () => {
   const run = activeRun(1700);
   run.shoot(100, () => undefined);
-  run.reload(110);
   run.pause(210);
   const pausedAt = run.elapsed;
   run.tick(5000);
   assert.equal(run.elapsed, pausedAt);
-  assert.equal(run.rounds, 5);
   run.resume(7000);
   run.tick(8400);
-  assert.equal(run.rounds, 6);
   run.tick(8540);
   assert.equal(run.failure.reason, 'timeout');
   assert.equal(run.elapsed, 1700);
   assert.equal(run.countdown(), 0);
-  assert.equal(activeRun().rounds, 6);
 });
 
 test('aim never exceeds a 180-degree horizontal arc and obeys pitch inversion and sensitivity', () => {
@@ -89,7 +98,7 @@ test('difficulty changes smoothly and motion is frame-rate independent', () => {
   assert.deepEqual(frames.map((score) => difficultyAt(score).spin), [5, 12, 25, 45, 75, 120, 180, 270]);
   assert.deepEqual(difficultyAt(250), difficultyAt(200));
   for (const score of frames.slice(1)) {
-    for (const key of ['seconds', 'spin', 'amplitude', 'spacing', 'frequency', 'independence']) {
+    for (const key of ['seconds', 'spin']) {
       assert.ok(Math.abs(difficultyAt(score - 0.001)[key] - difficultyAt(score + 0.001)[key]) < 0.01);
     }
   }
@@ -99,8 +108,7 @@ test('difficulty changes smoothly and motion is frame-rate independent', () => {
   for (let step = 1; step < 144; step += 1) faster(step * (1000 / 144), difficultyAt(30));
   const first = slower(1000, difficultyAt(30));
   const second = faster(1000, difficultyAt(30));
-  assert.ok(Math.abs(first.phase - second.phase) < 1e-9);
-  assert.ok(Math.abs(first.angle - second.angle) < 1e-9);
+  assert.ok(Math.abs(first - second) < 1e-9);
   const left = atom('p');
   assert.ok(timeAllowance(200, { category: 'tautology', expression: '(p ∧ r) ∨ (p → ¬r) is always true', left }) >
     timeAllowance(200, { category: 'basic', expression: '0 ∧ 1', left }));

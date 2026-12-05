@@ -10,6 +10,7 @@ export function updateLook(look, movementX, movementY, sensitivity, invert) {
 
 export function createAim(camera) {
   const look = { yaw: 0, pitch: 0 };
+  let strength = 0;
   let recoilAt = -Infinity;
   return {
     reset() {
@@ -18,9 +19,9 @@ export function createAim(camera) {
       camera.rotation.set(0, 0, 0);
     },
     move(x, y, { sensitivity, invert }) { updateLook(look, x, y, sensitivity, invert); },
-    kick(time) { recoilAt = time; },
+    kick(time, magnitude) { recoilAt = time; strength = magnitude; },
     update(time) {
-      const recoil = 0.0105 * Math.exp(-Math.max(0, time - recoilAt) / 39);
+      const recoil = strength * Math.exp(-Math.max(0, time - recoilAt) / 39);
       camera.rotation.set(clamp(look.pitch + recoil, pitchLimit), look.yaw, 0);
     },
   };

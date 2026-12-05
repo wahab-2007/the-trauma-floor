@@ -1,16 +1,16 @@
 # The Trauma Floor
 
-A first-person browser game for AF2 / COMPSCI2003 propositional logic practice. From a concrete pillar above an abyss, read each proposition and shoot **TRUE** or **FALSE** before time expires. Each correct answer earns one point. An incorrect hit or timeout ends the run.
+A first-person browser game for AF2 / COMPSCI2003 propositional logic practice. From a platform above a bright lagoon, read each proposition and shoot the stationary **TRUE** or **FALSE** target before time expires. Each correct answer earns one point. An incorrect hit or timeout ends the run.
 
 | Input | Action |
 | --- | --- |
 | Mouse | Aim within the forward 180° arc |
 | Left click | Shoot |
-| R | Reload |
+| Enter or Space after a correct tutorial answer | Continue the lesson |
 | Esc | Pause |
 | Space or Enter at game over | Retry |
 
-The cylinder holds six rounds, and misses consume ammunition. Reloading takes 1.5 seconds, during which the clock and targets keep moving. Use a desktop browser with WebGL 2 and a mouse. If pointer lock is denied, click **Resume** to try again.
+Each timed run assigns a different weapon with unlimited ammunition. **Tutorial** has 20 guided lessons with unlimited time, explanations, and retries. Tutorial answers do not count toward timed high scores. Use a desktop browser with WebGL 2 and a mouse. If pointer lock is denied, click **Resume** to try again.
 
 ## Develop
 
@@ -21,7 +21,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. `npm run build` writes a self-contained site to `dist/`. The game uses Web Audio for original procedural sounds and browser storage for scores, survival time, and settings. It needs no application server or account.
+Open the local URL printed by Vite. `npm run build` writes a self-contained site to `dist/`. The game uses Web Audio for locally bundled CC0 gunshot recordings and original ambience and browser storage for scores, survival time, and settings. It needs no application server or account.
 
 ## Verify
 

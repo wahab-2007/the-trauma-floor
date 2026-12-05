@@ -5,8 +5,10 @@ import { createDisplay, createTargets } from './display.js';
 import { createStage } from './environment.js';
 import { createInterface } from './interface.js';
 import { createQuestionSource } from './questions.js';
-import { Run, reloadDuration } from './run.js';
+import { Run } from './run.js';
 import { createStorage } from './storage.js';
+import { lessons } from './tutorial.js';
+import { nextWeapon, weapons } from './weapons.js';
 import './style.css';
 
 const root = document.querySelector('#app');
@@ -22,6 +24,8 @@ let phase = 'menu';
 let requested = false;
 let contextLost = false;
 let run;
+let weapon;
+let lastWeapon;
 let motion;
 let rate;
 let frameId;
@@ -41,6 +45,7 @@ function updateSettings() {
 
 function prepareQuestion() {
   rate = difficultyAt(run.score);
+  if (run.lessons) ui.lesson(run.question, run.score + 1, run.lessons.length);
   ui.score(run.score);
   ui.question(run.question);
   display.draw(run.question);
@@ -50,7 +55,6 @@ function finish() {
   if (phase === 'over') return;
   cancelAnimationFrame(frameId);
   requested = false;
-  audio.stopReload();
   audio.ambience(false);
   audio.play('over');
   storage.record(run.score, run.elapsed);
@@ -68,13 +72,12 @@ function renderFrame() {
     finish();
     return;
   }
-  const { phase: targetPhase, angle } = motion(run.elapsed, rate);
-  targets.move(targetPhase, rate);
+  const angle = run.lessons ? 0 : motion(run.elapsed, rate);
   aim.update(run.elapsed);
   display.countdown(run.countdown());
   ui.crosshair(angle, run.elapsed < feedbackUntil ? feedback : '');
-  stage.render();
-  if (run.deadline === null) run.ready(performance.now());
+  stage.render(run.elapsed);
+  if (!run.isReady) run.ready(performance.now());
   frameId = requestAnimationFrame(renderFrame);
 }
 
@@ -87,8 +90,7 @@ function pause() {
     return;
   }
   audio.ambience(false);
-  audio.stopReload();
-  storage.record(run.score, run.elapsed);
+  if (!run.lessons) storage.record(run.score, run.elapsed);
   show('pause');
   lock.release();
 }
@@ -113,8 +115,7 @@ const lock = bindPointerLock(ui.canvas, {
     show('playing');
     stage.setQuality(prefs.quality);
     audio.ambience(true);
-    if (run.deadline === null && !run.score) audio.play('start');
-    if (run.reloadAt !== null) audio.reload((reloadDuration - (run.reloadAt - run.elapsed)) / 1000);
+    if (!run.elapsed) audio.play('start');
     run.resume(performance.now());
     renderFrame();
   },
@@ -131,8 +132,8 @@ function resume() {
   lock.request();
 }
 
-function play() {
-  if (phase !== 'menu' && phase !== 'over') return;
+function play(tutorial = false) {
+  if (!['menu', 'over', 'complete'].includes(phase)) return;
   if (contextLost) {
     show('menu', 'The graphics context is recovering. Try again in a moment.');
     return;
@@ -142,14 +143,17 @@ function play() {
       stage = createStage(ui.canvas);
       aim = createAim(stage.camera);
       display = createDisplay(stage.scene);
-      targets = createTargets(stage.scene, stage.concrete);
+      targets = createTargets(stage.scene);
     } catch {
       stage = undefined;
       show('menu', 'WebGL is unavailable. Enable hardware acceleration and try again.');
       return;
     }
   }
-  run = new Run(createQuestionSource(), timeAllowance);
+  run = new Run(tutorial ? null : createQuestionSource(), timeAllowance, tutorial ? lessons : null);
+  weapon = tutorial ? weapons[0] : nextWeapon(lastWeapon);
+  if (!tutorial) lastWeapon = weapon;
+  ui.loadout(weapon, tutorial);
   motion = createMotion();
   aim.reset();
   feedback = '';
@@ -163,7 +167,6 @@ function exit() {
   requested = false;
   cancelAnimationFrame(frameId);
   lock.release();
-  audio.stopReload();
   audio.ambience(false);
   run = undefined;
   show('menu');
@@ -172,6 +175,7 @@ function exit() {
 root.addEventListener('click', (event) => {
   const action = event.target.closest('button')?.dataset.action;
   if (action === 'play') play();
+  if (action === 'tutorial') play(true);
   if (action === 'resume') resume();
   if (action === 'menu') exit();
   if (action === 'settings') show('settings');
@@ -190,15 +194,17 @@ ui.canvas.addEventListener('pointerdown', (event) => {
   if (phase !== 'playing' || !lock.locked() || event.button !== 0) return;
   event.preventDefault();
   const result = run.shoot(performance.now(), () => targets.hit(stage.camera));
-  if (result === 'dry') audio.play('dry');
   if (result === 'miss' || result === 'correct' || result === 'incorrect') {
-    aim.kick(run.elapsed);
-    audio.play('shot');
+    aim.kick(run.elapsed, weapon.recoil);
+    audio.shot(weapon.id);
     feedback = result;
     feedbackUntil = run.elapsed + 115;
   }
   if (run.failure) {
     finish();
+  } else if (run.lessons && ['correct', 'incorrect'].includes(result)) {
+    if (result === 'correct') audio.play('impact');
+    ui.lesson(run.question, run.score + 1, run.lessons.length, result);
   } else if (result === 'correct') {
     storage.record(run.score, run.elapsed);
     ui.best(storage.stats.highScore);
@@ -209,17 +215,25 @@ ui.canvas.addEventListener('pointerdown', (event) => {
 
 document.addEventListener('keydown', (event) => {
   if (event.repeat) return;
-  if (phase === 'playing' && event.code === 'KeyR') {
-    if (run.reload(performance.now())) audio.reload();
-    if (run.failure) finish();
-  }
   if (event.code === 'Escape') {
     if (phase === 'playing') pause();
     if (phase === 'settings') exit();
   }
-  if (phase === 'over' && (event.code === 'Space' || event.code === 'Enter')) {
+  if (event.code !== 'Space' && event.code !== 'Enter') return;
+  if (phase === 'over') {
     event.preventDefault();
     play();
+  }
+  if (phase === 'playing' && run.advanceLesson()) {
+    event.preventDefault();
+    if (run.complete) {
+      cancelAnimationFrame(frameId);
+      audio.ambience(false);
+      show('complete');
+      lock.release();
+    } else {
+      prepareQuestion();
+    }
   }
 });
 
@@ -227,7 +241,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
 });
 window.addEventListener('pagehide', () => {
-  if (run) storage.record(run.score, run.elapsed);
+  if (run && !run.lessons) storage.record(run.score, run.elapsed);
 });
 window.addEventListener('resize', () => {
   if (phase === 'playing') stage.resize();

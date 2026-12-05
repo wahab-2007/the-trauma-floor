@@ -1,4 +1,12 @@
 const tau = 2 * Math.PI;
+const clipUrls = import.meta.glob('./sounds/*.mp3', { eager: true, query: '?url', import: 'default' });
+
+const reports = {
+  pistol: { body: 0.56, crack: 0.77, lowpass: 0.16, decay: 43, reflection: 0.19, action: [[0.035, 0.12]] },
+  ak: { body: 0.74, crack: 1.03, lowpass: 0.12, decay: 34, reflection: 0.32, action: [[0.027, 0.10], [0.071, 0.06]] },
+  shotgun: { body: 1.26, crack: 0.63, lowpass: 0.074, decay: 23, reflection: 0.46, action: [[0.26, 0.16], [0.37, 0.23]] },
+  revolver: { body: 0.95, crack: 0.87, lowpass: 0.093, decay: 28, reflection: 0.39, action: [] },
+};
 
 function synthesize(context) {
   let seed = 243711;
@@ -8,54 +16,70 @@ function synthesize(context) {
   };
   const buffer = (seconds, sample) => {
     const rate = context.sampleRate;
-    const frames = Math.ceil(rate * seconds);
-    const result = context.createBuffer(1, frames, rate);
+    const result = context.createBuffer(1, Math.ceil(rate * seconds), rate);
     const samples = result.getChannelData(0);
     for (let i = 0; i < samples.length; i += 1) samples[i] = sample(i / rate);
     return result;
   };
   const ring = (t, decay, frequency) => Math.sin(tau * t * frequency) * Math.exp(-t * decay);
-  const metal = (t, decay) => t < 0 ? 0 : (
-    ring(t, decay, 700) * 0.25 + ring(t, decay * 1.3, 1919) * 0.18
-    + ring(t, decay * 1.5, 3517) * 0.13 + noise() * Math.exp(-t * decay * 2) * 0.34
-  ) * Math.min(1, t * 1700);
-  let low = 0;
-  function burst(t) {
-    const grit = noise();
-    low += (grit - low) * 0.12;
-    const body = Math.sin(tau * (42 * t + 3.6 * (1 - Math.exp(-t * 27)))) * Math.exp(-t * 19);
-    const pressure = low * Math.exp(-t * 27);
-    const snap = grit * Math.exp(-t * 155);
-    const air = low * Math.exp(-t * 7) * (0.15 + 0.07 * Math.sin(t * 90));
-    return Math.tanh(1.75 * (body * 0.61 + pressure * 0.93 + snap * 0.39 + air)) * Math.min(1, t * 3000);
+  const metal = (t) => t < 0 || t > 0.075 ? 0 : (
+    ring(t, 66, 811) * 0.17 + ring(t, 95, 1963) * 0.20
+    + ring(t, 132, 3389) * 0.13 + noise() * Math.exp(-t * 155) * 0.48
+  ) * Math.min(1, t * 1600);
+
+  function gunshot(profile) {
+    let slow = 0;
+    let mid = 0;
+    let previous = 0;
+    const take = 0.96 + (noise() + 1) * 0.04;
+    const rate = context.sampleRate;
+    const direct = buffer(0.57, (t) => {
+      const grit = noise();
+      slow += (grit - slow) * profile.lowpass * 0.21;
+      mid += (grit - mid) * 0.39;
+      const shock = (grit - previous * 0.42) * Math.exp(-t * 232) * profile.crack;
+      previous = grit;
+      const air = slow * Math.exp(-t * profile.decay * 0.49) * 2.5;
+      const pressure = mid * Math.exp(-t * profile.decay * take) * 0.86;
+      const initial = (1 - t * 560) * Math.exp(-t * 575) * 0.84;
+      const mechanism = profile.action.reduce((sum, [offset, weight]) => sum + metal(t - offset) * weight, 0);
+      return Math.tanh((air + pressure + initial) * profile.body + shock) * Math.min(1, t * 5600) * 0.83 + mechanism;
+    }).getChannelData(0);
+    const stereo = context.createBuffer(2, Math.ceil(rate * 1.08), rate);
+    for (let channel = 0; channel < stereo.numberOfChannels; channel += 1) {
+      const output = stereo.getChannelData(channel);
+      const offsets = [0.043, 0.077, 0.119, 0.169, 0.247, 0.336, 0.429, 0.493]
+        .map((time) => Math.round(rate * (time + noise() * 0.013)));
+      let diffuse = 0;
+      for (let i = 0; i < output.length; i += 1) {
+        let wash = 0;
+        for (const [index, offset] of offsets.entries()) {
+          wash += (direct[i - offset] ?? 0) * (index % 2 === channel ? 1 : -0.7) / (1 + index * 0.54);
+        }
+        diffuse += (wash - diffuse) * 0.22;
+        output[i] = Math.tanh((direct[i] ?? 0) * 0.87 + diffuse * profile.reflection);
+      }
+    }
+    return stereo;
   }
 
-  const raw = buffer(0.85, burst);
-  const rawSamples = raw.getChannelData(0);
-  const echoes = [[0, 0.76], [0.095, 0.22], [0.171, 0.14], [0.288, 0.09], [0.414, 0.045]];
-  const shot = buffer(1.3, (t) => echoes.reduce((sum, [delay, gain]) => {
-    const sample = Math.floor((t - delay) * context.sampleRate + 0.001);
-    return sum + (rawSamples[sample] ?? 0) * gain;
-  }, 0));
-  const reloadParts = [[0, 0.48], [0.105, 0.49], [0.34, 0.34], [0.49, 0.33], [0.645, 0.34],
-    [0.80, 0.35], [0.955, 0.32], [1.10, 0.34], [1.36, 0.64], [1.40, 0.42]];
-  const reload = buffer(1.5, (t) => reloadParts.reduce((sum, [offset, gain]) => (
-    sum + metal(t - offset, offset < 0.2 ? 43 : 67) * gain
-  ), 0) * Math.min(1, (1.5 - t) * 150));
-  let windPressure = 0;
+  let drift = 0;
+  let water = 0;
   const wind = buffer(8, (t) => {
-    windPressure += (noise() - windPressure) * 0.004;
-    const swell = 0.62 + 0.22 * Math.cos(tau * t / 8) + 0.16 * Math.sin(tau * t / 4);
-    const seam = Math.min(1, t * 4, (8 - t) * 4);
-    return (windPressure * 2.4 * seam + 0.09 * Math.sin(tau * 33 * t) + 0.04 * Math.sin(tau * 49.5 * t)) * swell;
+    const grain = noise();
+    drift += (grain - drift) * 0.005;
+    water += (grain - water) * 0.075;
+    const swell = 0.56 + 0.24 * Math.cos(tau * t / 8) + 0.20 * Math.sin(tau * t / 4);
+    return (drift * 1.4 + water * 0.17) * swell * Math.min(1, t * 2.5, (8 - t) * 2.5);
   });
 
   return {
-    shot, wind, reload,
-    dry: buffer(0.1, (t) => metal(t, 130) * 0.45 + metal(t - 0.019, 188) * 0.24),
-    impact: buffer(0.45, (t) => metal(t, 33) * 0.4 + ring(t, 17, 246) * 0.31 + ring(t, 13, 78) * 0.24),
-    start: buffer(0.72, (t) => (ring(t, 5, 71) + ring(t, 7, 192) * 0.22) * Math.min(1, t * 18) * 0.25),
-    over: buffer(2.3, (t) => (ring(t, 1.7, 43) + ring(t, 2.6, 47) * 0.67 + ring(t, 2, 119) * 0.18) * Math.min(1, t * 23) * 0.33),
+    reports: Object.fromEntries(Object.entries(reports).map(([name, profile]) =>
+      [name, [gunshot(profile), gunshot(profile)]])),
+    wind,
+    impact: buffer(0.45, (t) => metal(t) * 0.36 + ring(t, 17, 376) * 0.21 + ring(t, 13, 123) * 0.13),
+    start: buffer(0.72, (t) => (ring(t, 5, 392) + ring(t, 7, 588) * 0.32) * Math.min(1, t * 27) * 0.16),
+    over: buffer(2.3, (t) => (ring(t, 1.7, 148) + ring(t, 2.6, 197) * 0.66) * Math.min(1, t * 23) * 0.21),
   };
 }
 
@@ -64,23 +88,27 @@ export function createAudio() {
   let master;
   let atmosphere;
   let sounds;
-  let reloadSource;
   let volume = 0.65;
   let muted = false;
+  let variation = 0;
+  const decoded = new Map();
+  const downloads = Object.entries(clipUrls).map(async ([name, url]) => {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return [name, await response.arrayBuffer()];
+    } catch {
+      // A synthesized report covers unavailable recordings.
+    }
+    return undefined;
+  });
 
-  function play(name, offset = 0, destination = master, loop = false) {
-    if (!sounds || offset >= sounds[name].duration) return undefined;
+  function playBuffer(buffer, destination = master, loop = false) {
+    if (!buffer) return;
     const source = context.createBufferSource();
-    source.buffer = sounds[name];
+    source.buffer = buffer;
     source.loop = loop;
     source.connect(destination);
-    source.start(0, offset);
-    return source;
-  }
-
-  function stopReload() {
-    reloadSource?.stop();
-    reloadSource = undefined;
+    source.start();
   }
 
   return {
@@ -90,16 +118,27 @@ export function createAudio() {
           context = new AudioContext();
           master = context.createGain();
           master.gain.value = muted ? 0 : volume;
-          master.connect(context.destination);
+          const limiter = context.createDynamicsCompressor();
+          limiter.threshold.value = -12;
+          limiter.ratio.value = 6;
+          limiter.attack.value = 0.003;
+          master.connect(limiter).connect(context.destination);
           atmosphere = context.createGain();
           atmosphere.gain.value = 0;
           atmosphere.connect(master);
           sounds = synthesize(context);
-          play('wind', 0, atmosphere, true);
+          playBuffer(sounds.wind, atmosphere, true);
+          for (const download of downloads) {
+            download.then(async (clip) => {
+              if (!clip) return;
+              const [name, bytes] = clip;
+              decoded.set(name, await context.decodeAudioData(bytes));
+            }).catch(() => {});
+          }
         }
         if (context.state === 'suspended') context.resume().catch(() => {});
       } catch {
-        // Audio is optional when the browser does not provide an audio device.
+        // The game can still run when a browser does not provide an audio device.
       }
     },
     settings(value, mute) {
@@ -108,13 +147,13 @@ export function createAudio() {
       if (master) master.gain.setTargetAtTime(mute ? 0 : value, context.currentTime, 0.025);
     },
     ambience(on) {
-      if (atmosphere) atmosphere.gain.setTargetAtTime(on ? 0.23 : 0, context.currentTime, 0.07);
+      if (atmosphere) atmosphere.gain.setTargetAtTime(on ? 0.38 : 0, context.currentTime, 0.09);
     },
-    play,
-    stopReload,
-    reload(offset = 0) {
-      stopReload();
-      reloadSource = play('reload', offset);
+    play(name) { playBuffer(sounds?.[name]); },
+    shot(weapon) {
+      const recording = decoded.get(`./sounds/${weapon}-${variation + 1}.mp3`);
+      playBuffer(recording ?? sounds?.reports[weapon]?.[variation]);
+      variation = 1 - variation;
     },
   };
 }

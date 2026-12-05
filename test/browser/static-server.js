@@ -5,7 +5,7 @@ import { extname, resolve, sep } from 'node:path';
 
 const root = resolve('dist');
 const mount = '/the-trauma-floor/';
-const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.mp3': 'audio/mpeg' };
 
 createServer(async (request, response) => {
   const path = new URL(request.url, 'http://127.0.0.1:3337').pathname;

@@ -20,15 +20,24 @@ export function createInterface(root) {
   root.innerHTML = `
     <canvas id="arena" aria-label="First-person arena" hidden></canvas>
     <div id="hud" hidden>
-      <div class="score">SCORE <span id="current-score">0</span></div>
+      <div class="score" id="score-card">SCORE <span id="current-score">0</span></div>
+      <div class="weapon" id="current-weapon"></div>
+      <aside id="lesson-card" class="lesson-card" aria-live="polite" hidden>
+        <p id="lesson-progress"></p>
+        <h2 id="lesson-title"></h2>
+        <p id="lesson-message"></p>
+        <p id="lesson-instruction"></p>
+      </aside>
       <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <p class="sr-only" id="current-question" aria-live="polite"></p>
     </div>
     <section class="screen menu" id="menu" aria-labelledby="title">
+      <div class="menu-landscape" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="menu-content">
         <h1 id="title"><span>THE TRAUMA</span><span>FLOOR</span></h1>
         <div class="menu-actions">
           <button type="button" class="primary" data-action="play">PLAY</button>
+          <button type="button" data-action="tutorial">TUTORIAL</button>
           <button type="button" data-action="settings">SETTINGS</button>
         </div>
         <p class="record">HIGH SCORE <span id="menu-best">0</span></p>
@@ -51,10 +60,9 @@ export function createInterface(root) {
         <dl class="controls">
           <div><dt>MOUSE</dt><dd>AIM</dd></div>
           <div><dt>LEFT CLICK</dt><dd>SHOOT</dd></div>
-          <div><dt>R</dt><dd>RELOAD</dd></div>
           <div><dt>ESC</dt><dd>PAUSE</dd></div>
         </dl>
-        <p class="warning">6 ROUNDS. NO SECOND CHANCES.</p>
+        <p class="warning">UNLIMITED AMMO</p>
         <button type="button" data-action="menu">BACK</button>
       </div>
     </section>
@@ -88,6 +96,16 @@ export function createInterface(root) {
         </div>
       </div>
     </section>
+    <section class="screen" id="complete" aria-labelledby="complete-title" hidden>
+      <div class="narrow">
+        <h2 id="complete-title">Tutorial complete</h2>
+        <p>In a timed run, each correct hit earns a point. A wrong hit or an empty timer ends the run.</p>
+        <div class="paired-actions">
+          <button type="button" class="primary" data-action="play">PLAY</button>
+          <button type="button" data-action="menu">MENU</button>
+        </div>
+      </div>
+    </section>
     <p id="menu-notice" class="menu-notice" role="alert" hidden></p>`;
 
   const select = (id) => root.querySelector(`#${id}`);
@@ -113,6 +131,22 @@ export function createInterface(root) {
     },
     best(score) { write('menu-best', score); },
     score(score) { write('current-score', score); },
+    loadout(weapon, tutorial) {
+      write('current-weapon', weapon.label);
+      select('score-card').hidden = tutorial;
+      select('lesson-card').hidden = !tutorial;
+    },
+    lesson(lesson, step, count, feedback) {
+      write('lesson-progress', `TUTORIAL · ${step} / ${count} · NO TIMER`);
+      write('lesson-title', lesson.title);
+      const text = {
+        correct: `Correct. ${lesson.summary}`,
+        incorrect: `Try again. ${lesson.hint}`,
+      };
+      write('lesson-message', text[feedback] ?? lesson.hint);
+      write('lesson-instruction', feedback === 'correct' ? 'ENTER OR SPACE TO CONTINUE' : '');
+      select('lesson-card').dataset.feedback = feedback ?? '';
+    },
     question(question) {
       write('current-question', [question.instruction, question.prompt, question.expression].filter(Boolean).join('. '));
     },

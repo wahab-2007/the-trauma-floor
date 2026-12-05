@@ -69,7 +69,7 @@ function answerForStarter(text) {
   return proposed ? value === Number(proposed[1]) : Boolean(value);
 }
 
-test('production game under a Pages subpath supports aiming, audio, ammo, pause, scoring and retry', async ({ page }) => {
+test('production game under a Pages subpath supports aiming, weapon audio, unlimited shots, pause, scoring and retry', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('response', (response) => {
@@ -77,9 +77,16 @@ test('production game under a Pages subpath supports aiming, audio, ammo, pause,
   });
   await page.addInitScript(() => {
     window.playedSounds = [];
+    window.decodedClips = 0;
+    const decode = AudioContext.prototype.decodeAudioData;
+    AudioContext.prototype.decodeAudioData = async function (...args) {
+      const result = await decode.apply(this, args);
+      window.decodedClips += 1;
+      return result;
+    };
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
-      window.playedSounds.push({ duration: this.buffer?.duration, offset: args[1] });
+      window.playedSounds.push({ duration: this.buffer?.duration, channels: this.buffer?.numberOfChannels });
       return start.apply(this, args);
     };
   });
@@ -90,7 +97,7 @@ test('production game under a Pages subpath supports aiming, audio, ammo, pause,
   await expect(page).toHaveTitle('The Trauma Floor');
   if (process.env.CAPTURE_GAME) await page.screenshot({ path: '/tmp/trauma-menu.png' });
   await page.getByRole('button', { name: 'Settings' }).click();
-  await expect(page.getByText('6 ROUNDS. NO SECOND CHANCES.')).toBeVisible();
+  await expect(page.getByText('UNLIMITED AMMO')).toBeVisible();
   await page.getByLabel('Graphics quality').selectOption('low');
   await page.getByLabel('Mute').check();
   await page.getByRole('button', { name: 'Back' }).click();
@@ -111,22 +118,21 @@ test('production game under a Pages subpath supports aiming, audio, ammo, pause,
   await expect.poll(() => sounds(8)).toBe(1);
   await expect.poll(() => sounds(0.72)).toBe(1);
 
-  for (let i = 0; i < 7; i += 1) await click(page);
-  await expect.poll(() => sounds(1.3)).toBe(6);
-  await expect.poll(() => sounds(0.1)).toBe(1);
+  const weapon = page.locator('#current-weapon');
+  const firstWeapon = await weapon.textContent();
+  await expect(weapon).toHaveText(/Walther PPQ|AK-47|Pump shotgun|Revolver/);
+  await expect.poll(() => page.evaluate(() => window.decodedClips)).toBe(8);
+  for (let i = 0; i < 10; i += 1) await click(page);
+  await expect.poll(() => sounds(1.12)).toBe(10);
+  expect(await page.evaluate(() => window.playedSounds.filter((sound) => sound.channels === 2).length)).toBe(10);
   await expect(page.locator('#current-score')).toHaveText('0');
   await expect(question).toHaveText(first);
 
-  await page.keyboard.press('r');
-  await expect.poll(() => sounds(1.5)).toBe(1);
-  await click(page);
-  await expect.poll(() => sounds(1.3)).toBe(6);
   await page.evaluate(() => document.exitPointerLock());
   await expect(page.getByRole('heading', { name: 'PAUSED' })).toBeVisible();
   await page.getByRole('button', { name: 'Resume' }).click();
   await playing(page);
-  await expect.poll(() => sounds(1.5)).toBe(2);
-  await page.waitForTimeout(1520);
+  await expect(weapon).toHaveText(firstWeapon);
   const x = await aimAt(page, firstAnswer);
   await click(page);
   await expect(page.locator('#current-score')).toHaveText('1');
@@ -149,6 +155,7 @@ test('production game under a Pages subpath supports aiming, audio, ammo, pause,
   await page.keyboard.press('Space');
   await playing(page);
   await expect(page.locator('#current-score')).toHaveText('0');
+  await expect(weapon).not.toHaveText(firstWeapon);
 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('heading', { name: 'PAUSED' })).toBeVisible();
@@ -177,4 +184,41 @@ test('timeout ends the run and denied pointer lock offers a retry', async ({ pag
   await expect(page.getByRole('region', { name: 'Game over' })).toBeVisible();
   await expect(page.locator('#result-answer')).toContainText('TIME EXPIRED');
   await expect(page.locator('#result-time')).toHaveText(/^00:1[56]$/);
+});
+
+test('tutorial remains active after a minute, allows retries, and teaches each lesson', async ({ page }) => {
+  test.setTimeout(75_000);
+  await page.setViewportSize({ width: 900, height: 580 });
+  await page.addInitScript(() => {
+    localStorage.setItem('the-trauma-floor:v1', JSON.stringify({ settings: { quality: 'low' } }));
+  });
+  await page.clock.install();
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Tutorial', exact: false }).click();
+  await playing(page);
+  await expect(page.locator('#lesson-title')).toHaveText('Aim and shoot');
+  await expect(page.locator('#lesson-progress')).toContainText('1 / 20');
+  await expect(page.locator('#score-card')).toBeHidden();
+  await page.clock.fastForward(60_000);
+  await expect(page.locator('#lesson-title')).toHaveText('Aim and shoot');
+
+  const wrong = await aimAt(page, false);
+  await click(page);
+  await expect(page.locator('#lesson-message')).toContainText('Try again.');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#lesson-progress')).toContainText('1 / 20');
+  await move(page, -wrong, -45);
+
+  const answers = [true, true, false, true, false, false, true, true, false, false, true, false, true, true, true, true, false, true, true, true];
+  for (const [index, answer] of answers.entries()) {
+    await expect(page.locator('#lesson-progress')).toContainText(`${index + 1} / 20`);
+    const x = await aimAt(page, answer);
+    await click(page);
+    await expect(page.locator('#lesson-message')).toContainText('Correct.');
+    await move(page, -x, -45);
+    await page.keyboard.press('Enter');
+  }
+  await expect(page.getByRole('heading', { name: 'Tutorial complete' })).toBeVisible();
+  await page.getByRole('button', { name: 'Menu', exact: false }).click();
+  await expect(page.locator('#menu-best')).toHaveText('0');
 });

@@ -1,18 +1,17 @@
-export const capacity = 6;
-export const reloadDuration = 1500;
-
 export class Run {
-  constructor(nextQuestion, getAllowance) {
+  constructor(nextQuestion, getAllowance, lessons = null) {
     this.nextQuestion = nextQuestion;
     this.getAllowance = getAllowance;
+    this.lessons = lessons;
     this.score = 0;
-    this.rounds = capacity;
     this.elapsed = 0;
     this.lastTime = null;
     this.deadline = null;
-    this.reloadAt = null;
     this.failure = null;
-    this.question = nextQuestion(0);
+    this.isReady = false;
+    this.answered = false;
+    this.complete = false;
+    this.question = lessons ? lessons[0] : nextQuestion(0);
   }
 
   resume(now) {
@@ -26,53 +25,56 @@ export class Run {
 
   ready(now) {
     this.tick(now);
-    if (this.failure || this.deadline !== null) return;
-    this.allowance = this.getAllowance(this.score, this.question);
-    this.deadline = this.elapsed + this.allowance;
+    if (this.failure || this.isReady) return;
+    this.isReady = true;
+    if (!this.lessons) {
+      this.allowance = this.getAllowance(this.score, this.question);
+      this.deadline = this.elapsed + this.allowance;
+    }
   }
 
   tick(now) {
-    if (this.lastTime === null || this.failure) return;
+    if (this.lastTime === null || this.failure || this.complete) return;
     this.elapsed += Math.max(0, now - this.lastTime);
     this.lastTime = now;
     if (this.deadline !== null && this.elapsed >= this.deadline) {
       this.elapsed = this.deadline;
       this.failure = { reason: 'timeout' };
-      return;
-    }
-    if (this.reloadAt !== null && this.elapsed >= this.reloadAt) {
-      this.rounds = capacity;
-      this.reloadAt = null;
     }
   }
 
   countdown() {
+    if (this.lessons) return null;
     return this.deadline === null ? 1 : Math.max(0, (this.deadline - this.elapsed) / this.allowance);
   }
 
-  reload(now) {
-    this.tick(now);
-    if (this.failure || this.lastTime === null || this.reloadAt !== null || this.rounds === capacity) return false;
-    this.reloadAt = this.elapsed + reloadDuration;
+  advanceLesson() {
+    if (!this.lessons || !this.answered || this.complete) return false;
+    this.score += 1;
+    this.complete = this.score === this.lessons.length;
+    this.answered = false;
+    this.isReady = false;
+    if (!this.complete) this.question = this.lessons[this.score];
     return true;
   }
 
   shoot(now, getHit) {
     this.tick(now);
-    if (this.failure || this.lastTime === null || this.deadline === null) return 'blocked';
-    if (this.reloadAt !== null) return 'blocked';
-    if (!this.rounds) return 'dry';
-    this.rounds -= 1;
-
+    if (this.failure || this.complete || this.lastTime === null || !this.isReady || this.answered) return 'blocked';
     const hit = getHit();
     if (hit === undefined) return 'miss';
     if (hit !== this.question.answer) {
-      this.failure = { reason: 'incorrect', hit };
+      if (!this.lessons) this.failure = { reason: 'incorrect', hit };
       return 'incorrect';
     }
-    this.score += 1;
-    this.question = this.nextQuestion(this.score);
-    this.deadline = null;
+    if (this.lessons) {
+      this.answered = true;
+    } else {
+      this.score += 1;
+      this.question = this.nextQuestion(this.score);
+      this.isReady = false;
+      this.deadline = null;
+    }
     return 'correct';
   }
 }
