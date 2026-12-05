@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 const fogColor = 0x141517;
+const pillarRadius = 4;
 
 export function createConcreteTexture() {
   const canvas = document.createElement('canvas');
@@ -69,7 +70,7 @@ export function createStage(canvas) {
   deckMap.repeat.set(3, 3);
   const wallMap = concrete.clone();
   wallMap.repeat.set(9, 10);
-  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(3.28, 3.28, 53, 88, 1), [
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(pillarRadius, pillarRadius, 53, 88, 1), [
     new THREE.MeshStandardMaterial({ map: wallMap, color: 0x363739, roughness: 0.98 }),
     new THREE.MeshStandardMaterial({ map: deckMap, color: 0x767779, roughness: 0.92 }),
     new THREE.MeshBasicMaterial({ color: 0x121214 }),
@@ -77,7 +78,7 @@ export function createStage(canvas) {
   pillar.position.y = -26.5;
   scene.add(pillar);
   const rim = new THREE.Mesh(
-    new THREE.CylinderGeometry(3.25, 3.28, 0.11, 88, 1, true),
+    new THREE.CylinderGeometry(pillarRadius - 0.03, pillarRadius, 0.11, 88, 1, true),
     new THREE.MeshStandardMaterial({ map: wallMap, color: 0x626366, roughness: 0.9 }),
   );
   rim.position.y = -0.055;

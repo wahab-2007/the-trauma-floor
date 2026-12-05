@@ -20,6 +20,7 @@ let display;
 let targets;
 let phase = 'menu';
 let requested = false;
+let contextLost = false;
 let run;
 let motion;
 let rate;
@@ -124,7 +125,7 @@ const lock = bindPointerLock(ui.canvas, {
 });
 
 function resume() {
-  if (!run || requested || phase !== 'pause') return;
+  if (!run || requested || contextLost || phase !== 'pause') return;
   audio.unlock();
   requested = true;
   lock.request();
@@ -132,6 +133,10 @@ function resume() {
 
 function play() {
   if (phase !== 'menu' && phase !== 'over') return;
+  if (contextLost) {
+    show('menu', 'The graphics context is recovering. Try again in a moment.');
+    return;
+  }
   if (!stage) {
     try {
       stage = createStage(ui.canvas);
@@ -228,12 +233,16 @@ window.addEventListener('resize', () => {
   if (phase === 'playing') stage.resize();
 });
 
-ui.canvas.addEventListener('webglcontextlost', () => {
-  if (phase !== 'playing') return;
+ui.canvas.addEventListener('webglcontextlost', (event) => {
+  event.preventDefault();
+  contextLost = true;
   pause();
-  show('pause', 'The graphics context was interrupted. Exit and select Play to try again.');
-  stage = undefined;
-  run = undefined;
+  if (phase === 'pause') show('pause', 'Waiting for the graphics context to recover.');
+});
+ui.canvas.addEventListener('webglcontextrestored', () => {
+  contextLost = false;
+  if (phase === 'pause') show('pause');
+  if (phase === 'menu') show('menu');
 });
 
 updateSettings();
