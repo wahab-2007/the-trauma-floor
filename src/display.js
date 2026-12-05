@@ -139,8 +139,7 @@ export function createTargets(scene, concrete) {
   const intersections = [];
 
   return {
-    move(seconds, { spacing, amplitude, frequency, independence }) {
-      const phase = seconds * frequency;
+    move(phase, { spacing, amplitude, independence }) {
       targets[0].position.set(-spacing, 0.94 + Math.sin(phase + 0.32) * amplitude, -8.15);
       const opposite = -Math.sin(phase + 0.32);
       const offset = Math.sin(phase * 1.13 + 2.1);
