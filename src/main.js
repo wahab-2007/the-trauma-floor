@@ -6,13 +6,14 @@ import { createStage } from './environment.js';
 import { createInterface } from './interface.js';
 import { createQuestionSource } from './questions.js';
 import { Run, reloadDuration } from './run.js';
+import { createStorage } from './storage.js';
 import './style.css';
 
 const root = document.querySelector('#app');
 const ui = createInterface(root);
 const audio = createAudio();
-const prefs = { sensitivity: 1, volume: 0.65, muted: false, invert: false, quality: 'high' };
-let highScore = 0;
+const storage = createStorage();
+const prefs = storage.settings;
 let stage;
 let aim;
 let display;
@@ -51,9 +52,9 @@ function finish() {
   audio.stopReload();
   audio.ambience(false);
   audio.play('over');
-  highScore = Math.max(highScore, run.score);
-  ui.best(highScore);
-  ui.results(run, highScore);
+  storage.record(run.score, run.elapsed);
+  ui.best(storage.stats.highScore);
+  ui.results(run, storage.stats.highScore);
   show('over');
   lock.release();
 }
@@ -86,6 +87,7 @@ function pause() {
   }
   audio.ambience(false);
   audio.stopReload();
+  storage.record(run.score, run.elapsed);
   show('pause');
   lock.release();
 }
@@ -176,6 +178,7 @@ ui.form.addEventListener('input', (event) => {
   if (field.type === 'checkbox') prefs[field.name] = field.checked;
   if (field.name === 'quality') prefs.quality = field.value;
   updateSettings();
+  storage.save();
 });
 
 ui.canvas.addEventListener('pointerdown', (event) => {
@@ -192,6 +195,8 @@ ui.canvas.addEventListener('pointerdown', (event) => {
   if (run.failure) {
     finish();
   } else if (result === 'correct') {
+    storage.record(run.score, run.elapsed);
+    ui.best(storage.stats.highScore);
     audio.play('impact');
     prepareQuestion();
   }
@@ -216,6 +221,9 @@ document.addEventListener('keydown', (event) => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
 });
+window.addEventListener('pagehide', () => {
+  if (run) storage.record(run.score, run.elapsed);
+});
 window.addEventListener('resize', () => {
   if (phase === 'playing') stage.resize();
 });
@@ -229,4 +237,5 @@ ui.canvas.addEventListener('webglcontextlost', () => {
 });
 
 updateSettings();
+ui.best(storage.stats.highScore);
 show('menu');
