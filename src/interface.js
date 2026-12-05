@@ -20,7 +20,10 @@ export function createInterface(root) {
   root.innerHTML = `
     <canvas id="arena" aria-label="First-person arena" hidden></canvas>
     <div id="hud" hidden>
-      <div class="score" id="score-card">SCORE <span id="current-score">0</span></div>
+      <div class="score" id="score-card">
+        <div>SCORE <span id="current-score">0</span></div>
+        <div>ZOMBIES STOPPED <span id="current-stopped">0</span></div>
+      </div>
       <div class="weapon" id="current-weapon"></div>
       <aside id="lesson-card" class="lesson-card" aria-live="polite" hidden>
         <p id="lesson-progress"></p>
@@ -32,7 +35,7 @@ export function createInterface(root) {
       <p class="sr-only" id="current-question" aria-live="polite"></p>
     </div>
     <section class="screen menu" id="menu" aria-labelledby="title">
-      <div class="menu-landscape" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="menu-landscape" aria-hidden="true"><i></i><i></i></div>
       <div class="menu-content">
         <h1 id="title"><span>THE TRAUMA</span><span>FLOOR</span></h1>
         <div class="menu-actions">
@@ -40,6 +43,7 @@ export function createInterface(root) {
           <button type="button" data-action="tutorial">TUTORIAL</button>
           <button type="button" data-action="settings">SETTINGS</button>
         </div>
+        <p class="game-notice">Answer before time runs out. Shoot approaching zombies.</p>
         <p class="record">HIGH SCORE <span id="menu-best">0</span></p>
       </div>
     </section>
@@ -83,6 +87,7 @@ export function createInterface(root) {
           <div><dt>SCORE</dt><dd id="result-score"></dd></div>
           <div><dt>HIGH SCORE</dt><dd id="result-best"></dd></div>
           <div><dt>TIME</dt><dd id="result-time"></dd></div>
+          <div><dt>ZOMBIES STOPPED</dt><dd id="result-stopped"></dd></div>
         </dl>
         <div class="review">
           <p id="result-context"></p>
@@ -99,7 +104,7 @@ export function createInterface(root) {
     <section class="screen" id="complete" aria-labelledby="complete-title" hidden>
       <div class="narrow">
         <h2 id="complete-title">Tutorial complete</h2>
-        <p>In a timed run, each correct hit earns a point. A wrong hit or an empty timer ends the run.</p>
+        <p>In a timed run, each correct hit earns a point. A wrong answer, time running out, or a zombie reaching you ends the run.</p>
         <div class="paired-actions">
           <button type="button" class="primary" data-action="play">PLAY</button>
           <button type="button" data-action="menu">MENU</button>
@@ -131,6 +136,7 @@ export function createInterface(root) {
     },
     best(score) { write('menu-best', score); },
     score(score) { write('current-score', score); },
+    stopped(count) { write('current-stopped', count); },
     loadout(weapon, tutorial) {
       write('current-weapon', weapon.label);
       select('score-card').hidden = tutorial;
@@ -166,11 +172,15 @@ export function createInterface(root) {
       write('result-score', run.score);
       write('result-best', highScore);
       write('result-time', formatTime(run.elapsed));
+      write('result-stopped', run.stopped);
       write('result-context', [question.instruction, question.prompt].filter(Boolean).join('  '));
       write('result-question', question.expression);
-      write('result-answer', failure.reason === 'timeout'
-        ? `TIME EXPIRED · CORRECT ANSWER: ${label(question.answer)}`
-        : `YOU SHOT ${label(failure.hit)} · CORRECT ANSWER: ${label(question.answer)}`);
+      const reason = {
+        timeout: 'TIME EXPIRED',
+        zombie: 'A ZOMBIE REACHED YOU',
+        incorrect: `YOU SHOT ${label(failure.hit)}`,
+      }[failure.reason];
+      write('result-answer', `${reason} · CORRECT ANSWER: ${label(question.answer)}`);
       write('result-explanation', [question.law, question.explanation].filter(Boolean).join(' · '));
     },
   };

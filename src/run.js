@@ -1,8 +1,10 @@
 export class Run {
-  constructor(nextQuestion, getAllowance, lessons = null) {
+  constructor(nextQuestion, getAllowance, lessons = null, zombies = null) {
     this.nextQuestion = nextQuestion;
     this.getAllowance = getAllowance;
     this.lessons = lessons;
+    this.zombies = zombies;
+    this.stopped = 0;
     this.score = 0;
     this.elapsed = 0;
     this.lastTime = null;
@@ -37,8 +39,13 @@ export class Run {
     if (this.lastTime === null || this.failure || this.complete) return;
     this.elapsed += Math.max(0, now - this.lastTime);
     this.lastTime = now;
-    if (this.deadline !== null && this.elapsed >= this.deadline) {
-      this.elapsed = this.deadline;
+    const expired = this.deadline !== null && this.elapsed >= this.deadline;
+    if (expired) this.elapsed = this.deadline;
+    const breach = this.zombies?.advance(this.elapsed, this.score);
+    if (breach !== undefined) {
+      this.elapsed = breach;
+      this.failure = { reason: 'zombie' };
+    } else if (expired) {
       this.failure = { reason: 'timeout' };
     }
   }
@@ -63,6 +70,10 @@ export class Run {
     if (this.failure || this.complete || this.lastTime === null || !this.isReady || this.answered) return 'blocked';
     const hit = getHit();
     if (hit === undefined) return 'miss';
+    if (hit === 'zombie') {
+      this.stopped += 1;
+      return 'zombie';
+    }
     if (hit !== this.question.answer) {
       if (!this.lessons) this.failure = { reason: 'incorrect', hit };
       return 'incorrect';

@@ -64,13 +64,14 @@ function synthesize(context) {
   }
 
   let drift = 0;
-  let water = 0;
+  let air = 0;
   const wind = buffer(8, (t) => {
     const grain = noise();
     drift += (grain - drift) * 0.005;
-    water += (grain - water) * 0.075;
+    air += (grain - air) * 0.045;
     const swell = 0.56 + 0.24 * Math.cos(tau * t / 8) + 0.20 * Math.sin(tau * t / 4);
-    return (drift * 1.4 + water * 0.17) * swell * Math.min(1, t * 2.5, (8 - t) * 2.5);
+    const hum = 0.018 * Math.sin(tau * 50 * t) + 0.012 * Math.sin(tau * 62 * t);
+    return (drift * 1.2 + air * 0.12 + hum) * swell * Math.min(1, t * 2.5, (8 - t) * 2.5);
   });
 
   return {
@@ -87,6 +88,7 @@ export function createAudio() {
   let context;
   let master;
   let atmosphere;
+  let shots;
   let sounds;
   let volume = 0.65;
   let muted = false;
@@ -119,10 +121,13 @@ export function createAudio() {
           master = context.createGain();
           master.gain.value = muted ? 0 : volume;
           const limiter = context.createDynamicsCompressor();
-          limiter.threshold.value = -12;
+          limiter.threshold.value = -7;
           limiter.ratio.value = 6;
           limiter.attack.value = 0.003;
           master.connect(limiter).connect(context.destination);
+          shots = context.createGain();
+          shots.gain.value = 2.4;
+          shots.connect(master);
           atmosphere = context.createGain();
           atmosphere.gain.value = 0;
           atmosphere.connect(master);
@@ -152,7 +157,7 @@ export function createAudio() {
     play(name) { playBuffer(sounds?.[name]); },
     shot(weapon) {
       const recording = decoded.get(`./sounds/${weapon}-${variation + 1}.mp3`);
-      playBuffer(recording ?? sounds?.reports[weapon]?.[variation]);
+      playBuffer(recording ?? sounds?.reports[weapon]?.[variation], shots);
       variation = 1 - variation;
     },
   };

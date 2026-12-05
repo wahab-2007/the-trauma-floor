@@ -1,6 +1,6 @@
 # The Trauma Floor
 
-A first-person browser game for AF2 / COMPSCI2003 propositional logic practice. From a platform above a bright lagoon, read each proposition and shoot the stationary **TRUE** or **FALSE** target before time expires. Each correct answer earns one point. An incorrect hit or timeout ends the run.
+A first-person browser game for AF2 / COMPSCI2003 propositional logic practice. You stand in a dark neighborhood. Shoot the stationary green **TRUE** or red **FALSE** target before time runs out, and stop zombies as they approach along the street. Each correct answer earns one point. An incorrect answer, a timeout, or a zombie reaching you ends the run. Stopping zombies is tracked separately from your logic score.
 
 | Input | Action |
 | --- | --- |
@@ -10,7 +10,7 @@ A first-person browser game for AF2 / COMPSCI2003 propositional logic practice. 
 | Esc | Pause |
 | Space or Enter at game over | Retry |
 
-Each timed run assigns a different weapon with unlimited ammunition. **Tutorial** has 20 guided lessons with unlimited time, explanations, and retries. Tutorial answers do not count toward timed high scores. Use a desktop browser with WebGL 2 and a mouse. If pointer lock is denied, click **Resume** to try again.
+Each timed run assigns a different weapon with unlimited ammunition. **Tutorial** has 20 guided lessons with unlimited time, explanations, and retries. Zombies appear only in timed runs. Tutorial answers do not count toward timed high scores. Use a desktop browser with WebGL 2 and a mouse. If pointer lock is denied, click **Resume** to try again.
 
 ## Develop
 

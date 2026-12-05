@@ -84,9 +84,14 @@ test('production game under a Pages subpath supports aiming, weapon audio, unlim
       window.decodedClips += 1;
       return result;
     };
+    const connect = AudioBufferSourceNode.prototype.connect;
+    AudioBufferSourceNode.prototype.connect = function (...args) {
+      this.connectedGain = args[0].gain?.value;
+      return connect.apply(this, args);
+    };
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
-      window.playedSounds.push({ duration: this.buffer?.duration, channels: this.buffer?.numberOfChannels });
+      window.playedSounds.push({ duration: this.buffer?.duration, channels: this.buffer?.numberOfChannels, gain: this.connectedGain });
       return start.apply(this, args);
     };
   });
@@ -124,7 +129,7 @@ test('production game under a Pages subpath supports aiming, weapon audio, unlim
   await expect.poll(() => page.evaluate(() => window.decodedClips)).toBe(8);
   for (let i = 0; i < 10; i += 1) await click(page);
   await expect.poll(() => sounds(1.12)).toBe(10);
-  expect(await page.evaluate(() => window.playedSounds.filter((sound) => sound.channels === 2).length)).toBe(10);
+  expect(await page.evaluate(() => window.playedSounds.filter((sound) => sound.channels === 2 && sound.gain > 2).length)).toBe(10);
   await expect(page.locator('#current-score')).toHaveText('0');
   await expect(question).toHaveText(first);
 
@@ -180,10 +185,33 @@ test('timeout ends the run and denied pointer lock offers a retry', async ({ pag
   await expect(page.getByRole('status')).toHaveText(/mouse lock was blocked/i);
   await page.getByRole('button', { name: 'Resume' }).click();
   await playing(page);
-  await page.clock.fastForward(20_000);
+  await page.clock.fastForward(3500);
+  await move(page, -122, 0);
+  await click(page);
+  await expect(page.locator('#current-stopped')).toHaveText('1');
+  await expect(page.locator('#current-score')).toHaveText('0');
+  await page.clock.fastForward(13_000);
   await expect(page.getByRole('region', { name: 'Game over' })).toBeVisible();
   await expect(page.locator('#result-answer')).toContainText('TIME EXPIRED');
   await expect(page.locator('#result-time')).toHaveText(/^00:1[56]$/);
+});
+
+test('unchecked zombies advance, pause with the game, and can end a timed run', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('./');
+  await page.getByRole('button', { name: /^play$/i }).click();
+  await playing(page);
+  await page.clock.fastForward(4100);
+  await page.evaluate(() => document.exitPointerLock());
+  await expect(page.getByRole('heading', { name: 'PAUSED' })).toBeVisible();
+  await page.clock.fastForward(60_000);
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await playing(page);
+  await page.clock.fastForward(9200);
+  await expect(page.getByRole('region', { name: 'Game over' })).toBeVisible();
+  await expect(page.locator('#result-answer')).toContainText('A ZOMBIE REACHED YOU');
+  await expect(page.locator('#result-time')).toHaveText('00:12');
+  await expect(page.locator('#result-stopped')).toHaveText('0');
 });
 
 test('tutorial remains active after a minute, allows retries, and teaches each lesson', async ({ page }) => {

@@ -42,7 +42,7 @@ export function createDisplay(scene) {
 
   const backing = new THREE.Mesh(
     new THREE.BoxGeometry(panelWidth + 0.08, 2.40, 0.19),
-    new THREE.MeshStandardMaterial({ color: 0x77dbe2, roughness: 0.32 }),
+    new THREE.MeshStandardMaterial({ color: 0xa2a9ad, roughness: 0.9 }),
   );
   const face = new THREE.Mesh(
     new THREE.PlaneGeometry(panelWidth, 2.34),
@@ -52,8 +52,8 @@ export function createDisplay(scene) {
   mount.add(backing, face);
 
   const trackWidth = panelWidth - 0.03;
-  const rail = new THREE.Mesh(new THREE.PlaneGeometry(trackWidth, 0.017), new THREE.MeshBasicMaterial({ color: 0x266776 }));
-  const fill = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.017), new THREE.MeshBasicMaterial({ color: 0xf4ffff }));
+  const rail = new THREE.Mesh(new THREE.PlaneGeometry(trackWidth, 0.017), new THREE.MeshBasicMaterial({ color: 0x515359 }));
+  const fill = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.017), new THREE.MeshBasicMaterial({ color: 0xffca83 }));
   rail.position.set(0, 1.29, 0.099);
   fill.position.z = 0.103;
   fill.position.y = rail.position.y;
@@ -62,13 +62,13 @@ export function createDisplay(scene) {
   return {
     draw(question) {
       const gradient = context.createLinearGradient(0, 0, 0, height);
-      gradient.addColorStop(0, '#488ba2');
-      gradient.addColorStop(0.47, '#28647d');
-      gradient.addColorStop(0.48, '#1e526c');
-      gradient.addColorStop(1, '#143b57');
+      gradient.addColorStop(0, '#302c2b');
+      gradient.addColorStop(0.47, '#242527');
+      gradient.addColorStop(0.48, '#22252b');
+      gradient.addColorStop(1, '#14181e');
       context.fillStyle = gradient;
       context.fillRect(0, 0, width, height);
-      context.strokeStyle = '#b4e9ea';
+      context.strokeStyle = '#706a64';
       context.lineWidth = 2;
       context.strokeRect(10, 10, width - 20, height - 20);
       context.textAlign = 'center';
@@ -77,7 +77,7 @@ export function createDisplay(scene) {
       const notes = [question.instruction, question.prompt].filter(Boolean);
       notes.forEach((line, index) => {
         context.font = `46px ${mono}`;
-        context.fillStyle = '#d7f8fa';
+        context.fillStyle = '#e8dbcb';
         context.fillText(line, width / 2, 83 + 60 * index, width - 138);
       });
 
@@ -110,34 +110,34 @@ export function createDisplay(scene) {
   };
 }
 
-function targetTexture(label) {
+function targetTexture(value) {
   const { context, texture } = surface(768, 384);
   const glass = context.createLinearGradient(0, 0, 0, 384);
-  glass.addColorStop(0, '#aef9fb');
-  glass.addColorStop(0.46, '#53b9d2');
-  glass.addColorStop(0.47, '#208eae');
-  glass.addColorStop(1, '#136887');
+  const colors = value ? ['#2e955e', '#125539', '#0b332b'] : ['#b34e50', '#7b292e', '#451c24'];
+  glass.addColorStop(0, colors[0]);
+  glass.addColorStop(0.51, colors[1]);
+  glass.addColorStop(1, colors[2]);
   context.fillStyle = glass;
   context.fillRect(0, 0, 768, 384);
-  context.strokeStyle = '#d6ffff';
+  context.strokeStyle = value ? '#a6dfab' : '#ffb8ad';
   context.lineWidth = 6;
   context.strokeRect(18, 18, 732, 348);
-  context.shadowColor = '#073c58';
+  context.shadowColor = '#10151a';
   context.shadowBlur = 12;
   context.shadowOffsetY = 4;
   context.fillStyle = ink;
   context.textAlign = 'center';
   context.textBaseline = 'middle';
   context.font = `600 140px ${mono}`;
-  context.fillText(label, 384, 195);
+  context.fillText(value ? 'TRUE' : 'FALSE', 384, 195);
   return texture;
 }
 
 export function createTargets(scene) {
   const geometry = new THREE.BoxGeometry(1.73, 0.86, 0.28);
-  const edge = new THREE.MeshStandardMaterial({ color: 0x54b3c8, roughness: 0.27 });
+  const edge = new THREE.MeshStandardMaterial({ color: 0x4a5357, roughness: 0.77 });
   const targets = [true, false].map((value) => {
-    const label = targetTexture(value ? 'TRUE' : 'FALSE');
+    const label = targetTexture(value);
     const face = new THREE.MeshBasicMaterial({ map: label });
     const target = new THREE.Mesh(geometry, [edge, edge, edge, edge, face, edge]);
     target.position.set(value ? -2.07 : 2.07, 0.94, -8.15);
@@ -148,13 +148,23 @@ export function createTargets(scene) {
   const ray = new THREE.Raycaster();
   const center = new THREE.Vector2(0, 0);
   const intersections = [];
+  const enemies = [];
 
   return {
-    hit(camera) {
+    hit(camera, zombies) {
       camera.updateMatrixWorld();
       ray.setFromCamera(center, camera);
       intersections.length = 0;
-      return ray.intersectObjects(targets, false, intersections)[0]?.object.userData.answer;
+      const target = ray.intersectObjects(targets, false, intersections)[0];
+      if (zombies?.roots.length) {
+        enemies.length = 0;
+        const enemy = ray.intersectObjects(zombies.roots, true, enemies)[0];
+        if (enemy && (!target || enemy.distance < target.distance)) {
+          zombies.hit(enemy.object);
+          return 'zombie';
+        }
+      }
+      return target?.object.userData.answer;
     },
   };
 }

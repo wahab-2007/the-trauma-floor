@@ -9,6 +9,7 @@ import { Run } from './run.js';
 import { createStorage } from './storage.js';
 import { lessons } from './tutorial.js';
 import { nextWeapon, weapons } from './weapons.js';
+import { createZombies } from './zombies.js';
 import './style.css';
 
 const root = document.querySelector('#app');
@@ -20,6 +21,7 @@ let stage;
 let aim;
 let display;
 let targets;
+let zombies;
 let phase = 'menu';
 let requested = false;
 let contextLost = false;
@@ -76,7 +78,7 @@ function renderFrame() {
   aim.update(run.elapsed);
   display.countdown(run.countdown());
   ui.crosshair(angle, run.elapsed < feedbackUntil ? feedback : '');
-  stage.render(run.elapsed);
+  stage.render();
   if (!run.isReady) run.ready(performance.now());
   frameId = requestAnimationFrame(renderFrame);
 }
@@ -144,13 +146,16 @@ function play(tutorial = false) {
       aim = createAim(stage.camera);
       display = createDisplay(stage.scene);
       targets = createTargets(stage.scene);
+      zombies = createZombies(stage.scene);
     } catch {
       stage = undefined;
       show('menu', 'WebGL is unavailable. Enable hardware acceleration and try again.');
       return;
     }
   }
-  run = new Run(tutorial ? null : createQuestionSource(), timeAllowance, tutorial ? lessons : null);
+  zombies.reset();
+  run = new Run(tutorial ? null : createQuestionSource(), timeAllowance, tutorial ? lessons : null, tutorial ? null : zombies);
+  ui.stopped(0);
   weapon = tutorial ? weapons[0] : nextWeapon(lastWeapon);
   if (!tutorial) lastWeapon = weapon;
   ui.loadout(weapon, tutorial);
@@ -169,6 +174,7 @@ function exit() {
   lock.release();
   audio.ambience(false);
   run = undefined;
+  zombies?.reset();
   show('menu');
 }
 
@@ -193,8 +199,8 @@ ui.form.addEventListener('input', (event) => {
 ui.canvas.addEventListener('pointerdown', (event) => {
   if (phase !== 'playing' || !lock.locked() || event.button !== 0) return;
   event.preventDefault();
-  const result = run.shoot(performance.now(), () => targets.hit(stage.camera));
-  if (result === 'miss' || result === 'correct' || result === 'incorrect') {
+  const result = run.shoot(performance.now(), () => targets.hit(stage.camera, run.zombies));
+  if (result === 'miss' || result === 'correct' || result === 'incorrect' || result === 'zombie') {
     aim.kick(run.elapsed, weapon.recoil);
     audio.shot(weapon.id);
     feedback = result;
@@ -202,6 +208,9 @@ ui.canvas.addEventListener('pointerdown', (event) => {
   }
   if (run.failure) {
     finish();
+  } else if (result === 'zombie') {
+    ui.stopped(run.stopped);
+    audio.play('impact');
   } else if (run.lessons && ['correct', 'incorrect'].includes(result)) {
     if (result === 'correct') audio.play('impact');
     ui.lesson(run.question, run.score + 1, run.lessons.length, result);
