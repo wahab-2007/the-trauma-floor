@@ -1,6 +1,6 @@
 # The Trauma Floor
 
-A first-person browser game for AF2 / COMPSCI2003 propositional logic practice. You stand in a dark neighborhood. Shoot the stationary green **TRUE** or red **FALSE** target before time runs out, and stop zombies as they approach along the street. Each correct answer earns one point. An incorrect answer, a timeout, or a zombie reaching you ends the run. Stopping zombies is tracked separately from your logic score.
+A first-person browser game for AF2 / COMPSCI2003 propositional logic practice. You stand on an empty road in heavy night fog. Shoot the stationary green **TRUE** or red **FALSE** target before time runs out, and stop zombies as they approach along the street. Each correct answer earns one point. An incorrect answer, a timeout, or a zombie reaching you ends the run. Stopped zombies fly straight up and burst into fireworks. Zombie stops are tracked separately from your logic score.
 
 | Input | Action |
 | --- | --- |

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Scene } from 'three';
+import { burstTime, launchTime } from '../../src/fireworks.js';
 import { Run } from '../../src/run.js';
 import { createZombies } from '../../src/zombies.js';
 
-test('zombies spawn, walk toward the player, and get removed when hit', () => {
+test('a stopped zombie launches vertically, bursts, and disappears', () => {
   const scene = new Scene();
   const zombies = createZombies(scene, () => 0);
   assert.equal(zombies.advance(3199, 0), undefined);
@@ -19,7 +20,23 @@ test('zombies spawn, walk toward the player, and get removed when hit', () => {
   assert.equal(zombies.hit(part), 'zombie-hit');
   assert.equal(zombies.hit(part), 'zombie-stopped');
   assert.equal(zombies.roots.length, 0);
+  assert.equal(zombies.hit(part), undefined);
+  assert.equal(zombie.parent, scene);
+  const origin = zombie.position.clone();
+  zombies.advance(6900 + launchTime / 2, 0);
+  assert.equal(zombie.position.x, origin.x);
+  assert.equal(zombie.position.z, origin.z);
+  assert.ok(zombie.position.y > origin.y);
+  const burstAt = 6900 + launchTime;
+  zombies.advance(burstAt, 0);
   assert.equal(zombie.parent, null);
+  const spark = scene.getObjectByName('Firework');
+  assert.ok(spark?.isPoints);
+  assert.equal(spark.position.x, origin.x);
+  assert.equal(spark.position.z, origin.z);
+  assert.ok(spark.position.y > zombie.position.y);
+  zombies.advance(burstAt + burstTime, 0);
+  assert.equal(spark.parent, null);
   assert.equal(zombies.advance(12000, 0), undefined);
   assert.equal(zombies.roots.length, 1);
   zombies.reset();
@@ -68,5 +85,21 @@ test('standard and purple zombies roll 3–7 hits, red takes 12, and only purple
     const redPart = red.root.children[0].children[0];
     for (let i = 0; i < 11; i += 1) assert.equal(zombies.hit(redPart), 'zombie-hit');
     assert.equal(zombies.hit(redPart), 'zombie-stopped');
+  }
+});
+
+test('reset clears ascending zombies and active firework bursts', () => {
+  const scene = new Scene();
+  const zombies = createZombies(scene, () => 0);
+  for (const fade of [launchTime / 2, launchTime + burstTime / 2]) {
+    zombies.advance(3200, 0);
+    const [zombie] = zombies.roots;
+    const part = zombie.children[0].children[0];
+    for (let shot = 0; shot < 3; shot += 1) zombies.hit(part);
+    zombies.advance(3200 + fade, 0);
+    assert.equal(scene.children.length, 1);
+    zombies.reset();
+    assert.equal(scene.children.length, 0);
+    assert.equal(zombies.roots.length, 0);
   }
 });

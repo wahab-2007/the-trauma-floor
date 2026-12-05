@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Synthesized fallback gunshots, target impact, street ambience, start cue, game-over cue | Original procedural synthesis in `src/audio.js`, created for The Trauma Floor by the project contributors | Original repository material. No third-party samples or attribution requirements. |
 | Studio gunshot recordings | The Free Firearm Sound Library by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney. See the source details below. | CC0 1.0 Universal. |
-| Night sky, neighborhood props, zombie models, display textures, and target labels | Original procedural materials in `src/environment.js`, `src/display.js`, and `src/zombies.js`, created by the project contributors | Original repository material. No third-party textures. |
+| Night sky, fog, street props, zombie models, fireworks, display textures, and target labels | Original procedural materials in `src/environment.js`, `src/display.js`, `src/zombies.js`, and `src/fireworks.js`, created by the project contributors | Original repository material. No third-party textures. |
 | Game-over illustration | Original hand-drawn SVG created for The Trauma Floor by the project contributors | Original repository material. No third-party illustration. |
 | Fonts | System fonts installed on the player's device | No font files are distributed. |
 

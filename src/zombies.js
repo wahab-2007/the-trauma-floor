@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { burstTime, createFireworks, launchTime } from './fireworks.js';
 
 const firstSpawn = 3200;
 const spawnDepth = 14.7;
@@ -24,6 +25,9 @@ export function createZombies(scene, random = Math.random) {
   const active = [];
   const pool = [];
   const roots = [];
+  const launches = [];
+  const fireworks = createFireworks(scene);
+  let elapsedTime = 0;
   let nextSpawn = firstSpawn;
   let lane = 0;
 
@@ -84,23 +88,73 @@ export function createZombies(scene, random = Math.random) {
     active.push(zombie);
   }
 
-  function remove(zombie) {
-    scene.remove(zombie.root);
+  function detach(zombie) {
     delete zombie.root.userData.zombie;
     const index = active.indexOf(zombie);
     active.splice(index, 1);
     roots.splice(index, 1);
+  }
+
+  function recycle(zombie) {
+    scene.remove(zombie.root);
     pool.push(zombie);
+  }
+
+  function launch(zombie) {
+    detach(zombie);
+    const origin = zombie.root.position.clone();
+    const height = Math.min(7.5, 1.05 - origin.z * .40);
+    launches.push({ zombie, origin, height, start: elapsedTime, spark: null });
+  }
+
+  function updateLaunches(elapsed) {
+    for (let i = launches.length - 1; i >= 0; i -= 1) {
+      const flight = launches[i];
+      const age = elapsed - flight.start;
+      if (age < launchTime) {
+        const progress = age / launchTime;
+        flight.zombie.root.position.y = flight.origin.y + flight.height * progress;
+        continue;
+      }
+      if (flight.zombie) {
+        const color = variants[flight.zombie.kind].eyes;
+        recycle(flight.zombie);
+        flight.zombie = null;
+        if (age < launchTime + burstTime) {
+          const center = flight.origin.clone();
+          center.y += flight.height + .85;
+          flight.spark = fireworks.burst(center, color);
+        }
+      }
+      if (age >= launchTime + burstTime) {
+        if (flight.spark) fireworks.remove(flight.spark);
+        launches.splice(i, 1);
+      } else {
+        flight.spark.material.uniforms.age.value = (age - launchTime) / burstTime;
+      }
+    }
   }
 
   return {
     roots,
     reset() {
-      while (active.length) remove(active.at(-1));
+      while (active.length) {
+        const zombie = active.at(-1);
+        detach(zombie);
+        recycle(zombie);
+      }
+      for (const flight of launches) {
+        if (flight.zombie) recycle(flight.zombie);
+        if (flight.spark) fireworks.remove(flight.spark);
+      }
+      launches.length = 0;
+      elapsedTime = 0;
       nextSpawn = firstSpawn;
       lane = 0;
     },
     advance(elapsed, score) {
+      elapsedTime = elapsed;
+      updateLaunches(elapsed);
       while (nextSpawn <= elapsed && active.length < cap) {
         spawn(nextSpawn, score);
         nextSpawn += Math.max(2600, 5600 - score * 74);
@@ -135,7 +189,7 @@ export function createZombies(scene, random = Math.random) {
       const zombie = root.userData.zombie;
       zombie.hitsLeft -= 1;
       if (zombie.hitsLeft > 0) return 'zombie-hit';
-      remove(zombie);
+      launch(zombie);
       return 'zombie-stopped';
     },
   };

@@ -171,6 +171,10 @@ test('production game under a Pages subpath supports aiming, weapon audio, unlim
 });
 
 test('pointer lock can be retried and multiple Glock hits stop a zombie', async ({ page }) => {
+  const consoleErrors = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error' && /THREE\.WebGL|shader/i.test(message.text())) consoleErrors.push(message.text());
+  });
   await page.addInitScript(() => {
     Math.random = () => 0.01;
     localStorage.setItem('the-trauma-floor:v1', JSON.stringify({ settings: { quality: 'low' } }));
@@ -196,7 +200,9 @@ test('pointer lock can be retried and multiple Glock hits stop a zombie', async 
     await click(page);
   }
   await expect(page.locator('#current-stopped')).toHaveText('1');
+  await page.clock.fastForward(610);
   await expect(page.locator('#current-score')).toHaveText('0');
+  expect(consoleErrors).toEqual([]);
   await expect(page.locator('#hud')).not.toContainText(/health|hit points/i);
 });
 

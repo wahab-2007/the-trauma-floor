@@ -112,8 +112,7 @@ button.primary:hover { border-color: #ffe5bb; }
   content: "";
   position: absolute;
   inset: 35% 0 0;
-  background: linear-gradient(#0c141b, #080e13);
-  clip-path: polygon(0 25%,10% 8%,19% 25%,19% 52%,26% 52%,26% 36%,35% 24%,46% 36%,46% 61%,59% 61%,59% 34%,67% 20%,77% 34%,77% 49%,84% 49%,84% 22%,95% 4%,100% 13%,100% 100%,0 100%);
+  background: radial-gradient(ellipse at 55% 15%, #1f2830a6, transparent 59%), linear-gradient(transparent, #080e13 72%);
 }
 .menu-landscape::after {
   content: "";
